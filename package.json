@@ -3,6 +3,9 @@
   "version": "0.0.0-alpha.0",
   "type": "module",
   "private": false,
+  "repository": {
+    "url": "https://github.com/ryanbas21/pi-edges/"
+  },
   "files": [
     "dist",
     "!dist/*.test.ts",
