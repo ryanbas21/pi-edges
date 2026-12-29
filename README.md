@@ -104,11 +104,20 @@ Add optional `boundaries` alongside `effects` in `.pi/edges.json` to express arc
       "severity": "warning",
       "message": "Domain logic should receive capabilities from outer layers."
     }
+  ],
+  "suppressions": [
+    {
+      "rule": "domain-no-io",
+      "file": "src/domain/legacy-user.ts",
+      "fn": "loadLegacy",
+      "primitive": "fetch",
+      "reason": "Temporary exception while migrating the legacy adapter."
+    }
   ]
 }
 ```
 
-Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
+Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Optional suppressions match exact rule/function/primitive/category values and a globbed file path; each requires a reason. Suppressed findings remain visible in reports and structured output, rather than disappearing silently. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
 
 ## What the analysis means
 
