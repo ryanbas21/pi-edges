@@ -23,4 +23,27 @@ jobs:
           test -f dist/src/index.js
           npm pack --dry-run --json > /tmp/pi-edges-pack.json
           node -e 'const p = JSON.parse(require("node:fs").readFileSync("/tmp/pi-edges-pack.json", "utf8"))[0]; if (!p.files.some((f) => f.path === "dist/src/index.js")) process.exit(1)'
+      - name: Smoke-test the compiled Pi extension
+        run: |
+          node --input-type=module <<'NODE'
+          import extension from "./dist/src/index.js";
+          const handlers = {};
+          const registered = {};
+          extension({
+            on(name, handler) { handlers[name] = handler; },
+            registerTool(tool) { registered[tool.name] = tool; },
+            registerCommand() {},
+          });
+          const result = await registered.find_edges.execute(
+            "package-smoke",
+            { paths: ["src/index.ts"] },
+            undefined,
+            undefined,
+            { cwd: process.cwd() },
+          );
+          if (!result.content?.[0]?.text?.includes("src/index.ts")) {
+            throw new Error("Compiled extension did not analyze a source file");
+          }
+          await handlers.session_shutdown();
+          NODE
       - run: pnpm test

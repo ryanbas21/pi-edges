@@ -39,8 +39,16 @@ const sha256 = Effect.fn("sha256")(function*(text: string) {
 const analyzerVersion = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const sources = yield* Effect.forEach(["core.ts", "graph.ts", "pure.ts", "modules.ts", "cache.ts"], (name) =>
-    path.fromFileUrl(new URL(name, import.meta.url)).pipe(Effect.flatMap((file) => fs.readFileString(file))),
+  const sources = yield* Effect.forEach(["core", "graph", "pure", "modules", "cache"], (name) =>
+    Effect.gen(function*() {
+      // Development loads the .ts sources; npm packages load the compiled .js
+      // files. Resolve whichever representation sits beside this module.
+      const tsFile = yield* path.fromFileUrl(new URL(`${name}.ts`, import.meta.url));
+      const jsFile = yield* path.fromFileUrl(new URL(`${name}.js`, import.meta.url));
+      return yield* fs.exists(tsFile).pipe(
+        Effect.flatMap((exists) => fs.readFileString(exists ? tsFile : jsFile)),
+      );
+    }),
   );
   return yield* sha256(ts.version + sources.join("\0"));
 });
