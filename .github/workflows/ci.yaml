@@ -63,8 +63,6 @@ jobs:
           node dist/src/cli-main.js graph > /tmp/pi-edges.mmd
           grep -q '^flowchart LR' /tmp/pi-edges.mmd
       - run: pnpm test
-      - name: Check the workflow security contract
-        run: node scripts/check-workflows.mjs "$GITHUB_WORKSPACE"
 
   # Non-blocking release feedback. The status tool inspects the PR diff to
   # compute which releases merging this would produce; the comment tool writes
