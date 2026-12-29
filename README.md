@@ -59,7 +59,8 @@ Use `/edges` inside Pi:
 - `/edges report` — list files that contain effects or unresolved calls.
 - `/edges file src/path.ts` — show the effect edges for one source file.
 - `/edges refresh` — rebuild the project snapshot after external changes.
-- `/edges check` — evaluate configured architecture boundary rules.
+- `/edges check` — evaluate configured architecture boundary rules, showing new, known-baseline, and suppressed findings.
+- `/edges baseline` — accept the current unsuppressed boundary findings as the project's baseline.
 
 The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
 
@@ -117,7 +118,7 @@ Add optional `boundaries` alongside `effects` in `.pi/edges.json` to express arc
 }
 ```
 
-Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Optional suppressions match exact rule/function/primitive/category values and a globbed file path; each requires a reason. Suppressed findings remain visible in reports and structured output, rather than disappearing silently. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
+Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Optional suppressions match exact rule/function/primitive/category values and a globbed file path; each requires a reason. Suppressed findings remain visible in reports and structured output, rather than disappearing silently. Use `/edges baseline` to save the current unsuppressed findings to `.pi/edges-baseline.json`; subsequent checks distinguish new findings from known baseline findings. The baseline is an explicit snapshot and is never updated automatically. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
 
 ## What the analysis means
 
