@@ -9,12 +9,13 @@
   "files": [
     "dist",
     "!dist/*.test.ts",
-    "!dist/.tsbuildinfo"
+    "!dist/.tsbuildinfo",
+    "!dist/test/*"
   ],
   "exports": "./dist/src/index.js",
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./dist/src/index.js"
     ]
   },
   "scripts": {
