@@ -78,6 +78,31 @@ jobs:
           cache: true
       - run: pnpm run build
       - run: pnpm test
+      # npm can briefly omit a staged version from package metadata. A retry
+      # would then try to stage the same release again and receive a 409. The
+      # release tag is created only after the initial staged publish succeeds,
+      # so it is the durable source of truth while registry reads catch up.
+      - id: release-tag
+        name: Check whether this release is already tagged
+        env:
+          PACKAGE_NAME: pi-edges
+        run: |
+          package_version="$(node -p 'require("./package.json").version')"
+          tag="${PACKAGE_NAME}@${package_version}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release tag ${tag} already exists; skipping staged publish."
+            exit 0
+          fi
+
+          status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "Could not check for release tag ${tag}." >&2
+            exit "$status"
+          fi
+
+          echo "exists=false" >> "$GITHUB_OUTPUT"
       - uses: changesets/action/publish@v2
+        if: steps.release-tag.outputs.exists != 'true'
         with:
           script: pnpm changeset publish
