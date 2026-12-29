@@ -331,7 +331,7 @@ export default function(pi: ExtensionAPI) {
         const formatPath = (step: { file: string; fn: string; line: number }) =>
           `${path.relative(ctx.cwd, step.file)}#${step.fn}:${step.line}`;
         const lines = traces.map((trace) =>
-          `[${trace.category}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line} (${trace.effect.confidence} confidence)`,
+          `[${trace.category}/${trace.effect.confidence}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line} (${trace.effect.confidence} confidence)`,
         );
         return {
           content: [{ type: "text" as const, text: lines.join("\\n") }],
