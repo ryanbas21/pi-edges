@@ -131,6 +131,70 @@ export default function(pi: ExtensionAPI) {
     baselines.delete(event.toolCallId);
   });
 
+  pi.registerCommand("edges", {
+    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|file <path>]",
+    handler: async (args, ctx) => {
+      const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
+      const output = await runtime.runPromise(
+        Effect.gen(function*() {
+          const path = yield* Path.Path;
+          if (action === "refresh") {
+            const snapshot = yield* indexProject(ctx.cwd);
+            currentSnapshot = snapshot;
+            return `Indexed ${snapshot.files.size} source files and ${snapshot.packages.length} workspace packages.`;
+          }
+
+          const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
+          currentSnapshot = snapshot;
+          const graph = yield* graphOf(snapshot);
+
+          if (action === "file") {
+            const file = rest.join(" ");
+            if (!file) return "Usage: /edges file <path>";
+            const absolute = path.resolve(ctx.cwd, file);
+            const edges = graph.get(absolute);
+            if (!edges) return `${file}: not found in the current project index`;
+            return edges.length ? report(path.relative(ctx.cwd, absolute), edges) : `${file}: no effects found`;
+          }
+
+          if (action !== "overview" && action !== "report") {
+            return "Usage: /edges [overview|report|refresh|file <path>]";
+          }
+
+          const files = [...graph.entries()].flatMap(([file, edges]) =>
+            edges.length ? [{ file: path.relative(ctx.cwd, file), edges }] : [],
+          );
+          const categories = new Map<string, number>();
+          let unknown = 0;
+          let edgeCount = 0;
+          for (const { edges } of files) for (const edge of edges) {
+            edgeCount++;
+            categories.set(edge.category, (categories.get(edge.category) ?? 0) + 1);
+            if (edge.category === "unknown") unknown++;
+          }
+          const lines = [
+            "pi-edges project overview",
+            `Source files: ${snapshot.files.size}`,
+            `Workspace packages: ${snapshot.packages.length}`,
+            `Files with effects or unresolved calls: ${files.length}`,
+            `Detected edges: ${edgeCount} (${unknown} unknown)`,
+            "Categories:",
+            ...[...categories.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => `  ${name}: ${count}`),
+          ];
+          if (action === "report") {
+            lines.push("", "Effectful files:", ...files.slice(0, 80).map(({ file, edges }) =>
+              `  ${file} (${edges.length} edges)`,
+            ));
+            if (files.length > 80) lines.push(`  ... and ${files.length - 80} more files`);
+          }
+          return lines.join("\n");
+        }).pipe(Effect.tapError((error) => logFailure("/edges command", error))),
+      ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
+      if (ctx.hasUI) ctx.ui.notify(output, "info");
+      else console.log(output);
+    },
+  });
+
   pi.registerTool({
     name: "find_edges",
     label: "Find edges",

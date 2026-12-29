@@ -7,7 +7,8 @@ import extension from "../src/index.js";
 test("shell warns on a new effect and serves find_edges", async () => {
   const handlers: Record<string, any> = {};
   let tool: any;
-  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t) } as any);
+  const commands: Record<string, any> = {};
+  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t), registerCommand: (n: string, c: any) => (commands[n] = c) } as any);
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   const call = { toolCallId: "1", toolName: "write", input: { path: "src/index.ts" }, content: [] };
   await handlers.tool_call(call, { cwd });
@@ -15,13 +16,17 @@ test("shell warns on a new effect and serves find_edges", async () => {
   const result = await tool.execute("2", { paths: ["src/core.ts", "nope.ts"] }, undefined, undefined, { cwd });
   expect(result.content[0].text).toContain("nope.ts: could not read");
   expect(tool.parameters.properties.paths.type).toBe("array");
+  const notifications: string[] = [];
+  await commands.edges.handler("overview", { cwd, hasUI: true, ui: { notify: (message: string) => notifications.push(message) } });
+  expect(notifications[0]).toContain("pi-edges project overview");
+  expect(notifications[0]).toContain("Source files:");
   await handlers.session_shutdown();
 });
 
 test("an edit that taints a caller in another file is reported", async () => {
   const handlers: Record<string, any> = {};
   let tool: any;
-  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t) } as any);
+  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t), registerCommand: () => undefined } as any);
   const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
@@ -41,7 +46,7 @@ test("an edit that taints a caller in another file is reported", async () => {
 
 test("watches shell mutations, including newly-created files after a failed command", async () => {
   const handlers: Record<string, any> = {};
-  extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined } as any);
+  extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined, registerCommand: () => undefined } as any);
   const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
@@ -71,4 +76,27 @@ test("cleans baselines when a tool ends without a tool_result", async () => {
     yield* Effect.promise(() => handlers.session_shutdown());
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+});
+
+test("edges command supports file lookup and refresh", async () => {
+  const handlers: Record<string, any> = {};
+  const commands: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: () => undefined,
+    registerCommand: (name: string, command: any) => (commands[name] = command),
+  } as any);
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(`${cwd}/service.ts`, "export const load = () => fetch('/api');");
+    const notifications: string[] = [];
+    const ctx = { cwd, hasUI: true, ui: { notify: (message: string) => notifications.push(message) } };
+    yield* Effect.promise(() => commands.edges.handler("file service.ts", ctx));
+    expect(notifications[0]).toContain("service.ts:1 load -> fetch() [network]");
+    yield* Effect.promise(() => commands.edges.handler("refresh", ctx));
+    expect(notifications[1]).toContain("Indexed 1 source files");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+  await handlers.session_shutdown();
 });
