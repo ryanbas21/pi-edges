@@ -1,7 +1,7 @@
 lockfileVersion: '9.0'
 
 settings:
-  autoInstallPeers: true
+  autoInstallPeers: false
   excludeLinksFromLockfile: false
 
 importers:
@@ -33,6 +33,12 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.5.0)(vite@8.4.6(@types/node@22.5.0)(jiti@2.7.0)(yaml@2.9.0))
+
+  ../../.pi/agent/npm:
+    dependencies:
+      pi-edges:
+        specifier: 0.3.0
+        version: 0.3.0
 
 packages:
 
@@ -892,6 +898,12 @@ packages:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
     engines: {node: '>=8'}
 
+  pi-edges@0.3.0:
+    resolution: {integrity: sha512-jf5U/wp4koN/YtKm9b/Wx7w954cVrOKO+T6jUhZkum4jxenhGnuCeH+/P+SF+uPAuOcHtWA0i4jdLtq+gWuC4Q==}
+    hasBin: true
+    peerDependencies:
+      '@earendil-works/pi-coding-agent': '*'
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -1557,6 +1569,15 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
+  '@effect/platform-node@4.2.1(effect@4.2.1)':
+    dependencies:
+      '@effect/platform-node-shared': 4.2.1(effect@4.2.1)
+      effect: 4.2.1
+      undici: 8.14.1
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
   '@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0)':
     dependencies:
       '@effect/platform-node-shared': 4.2.1(effect@4.2.1)
@@ -2067,6 +2088,18 @@ snapshots:
   partial-json@0.1.7: {}
 
   path-key@3.1.1: {}
+
+  pi-edges@0.3.0:
+    dependencies:
+      '@changesets/changelog-github': 2.0.1
+      '@changesets/cli': 3.2.0
+      '@effect/platform-node': 4.2.1(effect@4.2.1)
+      effect: 4.2.1
+      typescript: 6.0.3
+    transitivePeerDependencies:
+      - bufferutil
+      - redis
+      - utf-8-validate
 
   picocolors@1.1.1: {}
 
