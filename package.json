@@ -3,7 +3,11 @@
   "version": "0.0.0-alpha.0",
   "type": "module",
   "private": false,
-  "files": ["dist", "!dist/*.test.ts", "!dist/.tsbuildinfo"],
+  "files": [
+    "dist",
+    "!dist/*.test.ts",
+    "!dist/.tsbuildinfo"
+  ],
   "exports": "./dist/src/index.js",
   "pi": {
     "extensions": [
@@ -16,6 +20,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.2.0",
     "@effect/platform-node": "^4.2.1",
     "effect": "4.2.1",
