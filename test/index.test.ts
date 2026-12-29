@@ -93,7 +93,7 @@ test("edges command supports file lookup and refresh", async () => {
     const notifications: string[] = [];
     const ctx = { cwd, hasUI: true, ui: { notify: (message: string) => notifications.push(message) } };
     yield* Effect.promise(() => commands.edges.handler("file service.ts", ctx));
-    expect(notifications[0]).toContain("service.ts:1 load -> fetch() [network]");
+    expect(notifications[0]).toContain("service.ts:1 load -> fetch [network]");
     yield* Effect.promise(() => commands.edges.handler("refresh", ctx));
     expect(notifications[1]).toContain("Indexed 1 source files");
   });
