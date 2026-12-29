@@ -29,7 +29,7 @@ const glob = (pattern: string): RegExp => {
     } else if (char === "?") {
       source += "[^/]";
     } else {
-      source += char.replace(/[|\\{}()[\]^$+?.]/g, "\\"\\\\$&"");
+      source += char.replace(/[|\\{}()[\]^$+?.]/g, "\\$&");
     }
   }
   return new RegExp(`${source}$`);
@@ -73,5 +73,5 @@ export const formatBoundaryViolations = (
   ? [
       `Boundary violations: ${violations.length} across ${rulesChecked} rules`,
       ...violations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (${v.severity}: ${v.rule}) — ${v.message}`),
-    ].join("\\n")
+    ].join("\n")
   : `No boundary violations across ${rulesChecked} configured rules.`;
