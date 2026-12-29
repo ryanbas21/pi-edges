@@ -3,7 +3,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { expect, test } from "vitest";
 import { analyze } from "../src/core.js";
-import { loadProject } from "../src/project.js";
+import { loadProject, refreshProject } from "../src/project.js";
 
 const factsIn = (_cwd: string, file: string) => Effect.succeed(analyze(file, ""));
 

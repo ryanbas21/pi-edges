@@ -11,7 +11,7 @@ import { toMermaid } from "./diagram.js";
 import { readProjectConfig } from "./config.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
-import { loadProject, type Snapshot } from "./project.js";
+import { loadProject, refreshProject, type Snapshot } from "./project.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -42,6 +42,13 @@ const mayMutate = (tool: string, input: unknown): boolean => {
   if (!input || typeof input !== "object") return false;
   const value = input as Record<string, unknown>;
   return typeof value.path === "string" && /\.(?:[cm]?[tj]sx?|json|ya?ml)$/.test(value.path);
+};
+
+const changedSourcePaths = (tool: string, input: unknown): string[] | undefined => {
+  if (tool === "bash" || tool === "powershell" || /patch/i.test(tool)) return undefined;
+  if (!input || typeof input !== "object") return undefined;
+  const value = input as Record<string, unknown>;
+  return typeof value.path === "string" ? [value.path] : undefined;
 };
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -106,10 +113,13 @@ export default function(pi: ExtensionAPI) {
         baselines.delete(event.toolCallId);
         if (!before) return;
 
-        // Re-index the whole project: shell commands can create, delete, rename,
-        // or edit multiple files, and package.json changes can alter module links.
+        // Known single-file edits can refresh just that file. Shell/patch tools,
+        // and project config/manifest changes fall back to a full project scan.
         // Even failed commands are checked because they may have partially written.
-        const after = yield* indexProject(ctx.cwd);
+        const paths = changedSourcePaths(event.toolName, event.input);
+        const after = paths
+          ? yield* refreshProject(ctx.cwd, before, paths, observedFactsIn)
+          : yield* indexProject(ctx.cwd);
         currentSnapshot = after;
         // Other calls in this parallel batch now compare against the latest
         // completed state, preventing the same new edge being reported twice.
