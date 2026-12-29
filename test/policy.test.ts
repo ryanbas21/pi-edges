@@ -21,6 +21,7 @@ test("matches project-relative glob rules and reports structured violations", ()
   const violations = checkBoundaries(graph, rules, (file) => file.replace("/repo/", ""));
   expect(violations).toHaveLength(1);
   expect(violations[0]?.file).toBe("src/domain/user.ts");
+  expect(violations[0]?.confidence).toBe("high");
   expect(formatBoundaryViolations(violations, [], [], 1)).toContain("1 new, 0 baseline, 0 suppressed");
 });
 
