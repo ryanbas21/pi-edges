@@ -46,4 +46,9 @@ jobs:
           }
           await handlers.session_shutdown();
           NODE
+      - name: Smoke-test the CLI
+        run: |
+          node dist/src/cli.js --help
+          node dist/src/cli.js analyze src/index.ts
+          node dist/src/cli.js check
       - run: pnpm test
