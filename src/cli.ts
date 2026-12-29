@@ -48,7 +48,7 @@ const check = Command.make("check", {}, () =>
       filtered.suppressed,
       config.boundaries.length,
     ));
-    if (comparison.newViolations.length > 0) {
+    if (comparison.newViolations.some((violation) => violation.severity === "error")) {
       yield* Effect.sync(() => {
         process.exitCode = 1;
       });
