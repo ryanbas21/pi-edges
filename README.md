@@ -1,39 +1,79 @@
 # pi-edges
 
-## Installation
+**Keep side effects at the edges of your TypeScript/JavaScript codebase.** pi-edges maps effects to functions, follows local calls and workspace imports, and warns when an edit introduces a new effect.
+
+It is a Pi coding-agent extension: the agent can ask where effects live, and the extension can point out when a change moves I/O or other runtime effects deeper into business logic.
+
+## Install
 
 ```bash
 pi install npm:pi-edges@latest
 ```
 
-Finds side effects per function and tells the model when an edit adds one.
+For local development:
 
-## Local Installation
-
-```
+```bash
 pnpm install
+pnpm typecheck
 pnpm test
+pnpm build
 pi -e ./src/index.ts
 ```
 
-## Why
+## What it detects
 
-I really find the programming prinicple of "push effects to the edges of the program" really powerful. I often want my LLM to do this. LLM's in my experience don't follow this guidance unless you really push for it. I wanted to create an extension that lays out the edges of the program for the LLM so that it's more clear to the LLM the edges, and why.
+The analyzer currently recognizes these effect categories:
 
-## Some notes
+| Category | Examples |
+| --- | --- |
+| `network` | `fetch`, HTTP/TLS/network modules, WebSocket constructors |
+| `fs` | Node `fs` and `fs/promises` imports |
+| `process` | process environment/exit, child processes, OS and worker APIs |
+| `clock` | `Date.now()`, `performance.now()`, `new Date()` |
+| `random` | `Math.random()`, crypto random APIs |
+| `timer` | timers and scheduling APIs |
+| `storage` | browser storage APIs |
+| `dom` | browser document, navigator and location APIs |
+| `console` | console access |
+| `unknown` | calls the syntactic analyzer cannot confidently classify |
 
-There is a persistance cache so that the graph isn't rebuilt every single time it's run. New nodes are added to the graph and cached
-Calls that cannot be resolved are reported as `[unknown]`. Each file’s effects and calls are stored, keyed by content hash,
-in memory and under `.pi/cache/edges`.
+Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints.
 
-## Limitations
+## How to use it
 
-TS/JS only, syntactic matching (shadowed names give false positives), across files only relative
-named imports are followed, including through barrel files. yarn, npm and pnpm workspace packages are resolved to their source when pi runs
-at the repo root. Default and namespace imports, path aliases and injected dependencies are not.
+The `find_edges` tool is available to the agent. Pass the source paths to inspect:
 
-In a git repository the file list comes from git, so ignore rules apply (tracked files are always included).
+```json
+{ "paths": ["src/users/service.ts", "src/users/controller.ts"] }
+```
 
-## AI Disclaimer
+The extension also compares project snapshots around likely file mutations. If a change introduces a newly detected effect, it appends an advisory to the tool result, suggesting that the effect be moved to an outer layer and passed in.
 
-I used claude to copy and paste out of the claude website (no paid cc account) and have only made small hand edits since then.
+The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console.
+
+## What the analysis means
+
+This is a **static, syntactic architecture aid**, not a proof of purity or a security boundary.
+
+- `unknown` means the analyzer could not resolve or classify a call; it does not mean the call is pure.
+- The analyzer does not yet use TypeScript's full `TypeChecker`, so aliases, dynamic dispatch, dependency injection and complex symbol resolution can remain unresolved.
+- Effect detection depends on recognized APIs and import patterns; unrecognized libraries may not be classified.
+- Project indexing follows Git's tracked and non-ignored untracked files when run in a repository. Outside Git, it falls back to a directory walk.
+- Mutation watching is best-effort. Built-in edit/write tools, shell mutations and conventional custom file-path tools are covered, but arbitrary external processes may change files without an event the extension can observe.
+
+Treat warnings as prompts for architectural review, not automatic blockers.
+
+## Development and validation
+
+```bash
+pnpm typecheck
+pnpm build
+pnpm test
+npm pack --dry-run
+```
+
+CI checks type safety, the production build, the packaged Pi extension entrypoint and the test suite.
+
+## Design goal
+
+The goal is to make the architecture visible to a coding agent: identify which functions perform effects, show where those effects propagate, and encourage business logic to depend on values and capabilities supplied by outer layers.
