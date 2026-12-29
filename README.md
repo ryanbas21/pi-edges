@@ -120,6 +120,16 @@ Add optional `boundaries` alongside `effects` in `.pi/edges.json` to express arc
 
 Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Optional suppressions match exact rule/function/primitive/category values and a globbed file path; each requires a reason. Suppressed findings remain visible in reports and structured output, rather than disappearing silently. Use `/edges baseline` to save the current unsuppressed findings to `.pi/edges-baseline.json`; subsequent checks distinguish new findings from known baseline findings. The baseline is an explicit snapshot and is never updated automatically. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
 
+## Confidence labels
+
+Each detected edge carries a confidence label:
+
+- `high` — a directly recognized built-in or configured effect primitive/import.
+- `medium` — an effect propagated through a statically resolved local or cross-file call.
+- `low` — an unresolved call represented as `unknown`.
+
+These labels describe confidence in the analyzer's classification path, not runtime certainty or a proof of purity. They are included in `find_edges`, `trace_effect`, `impact_analysis`, and boundary violation details.
+
 ## What the analysis means
 
 This is a **static, syntactic architecture aid**, not a proof of purity or a security boundary.

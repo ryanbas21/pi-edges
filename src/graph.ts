@@ -17,7 +17,7 @@ export const taint = (direct: ReadonlyArray<Edge>, calls: ReadonlyArray<Call>): 
       for (const category of of(to)) {
         if (of(from).has(category)) continue;
         of(from).add(category);
-        inherited.push({ fn: from, primitive: `${to}()`, category, line });
+        inherited.push({ fn: from, primitive: `${to}()`, category, confidence: category === "unknown" ? "low" : "medium", line });
         changed = true;
       }
     }
