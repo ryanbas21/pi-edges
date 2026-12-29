@@ -118,3 +118,13 @@ test("labels direct, propagated and unresolved effects by confidence", () => {
   expect(found.find((edge) => edge.fn === "run")?.confidence).toBe("medium");
   expect(found.find((edge) => edge.fn === "unknown")?.confidence).toBe("low");
 });
+
+test("recognizes common HTTP and database client packages", () => {
+  const source = 'import axios from "axios"; import { PrismaClient } from "@prisma/client"; const run = () => { axios.get("/users"); new PrismaClient(); };';
+  expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network", "storage"]);
+});
+
+test("recognizes AWS SDK client package subpaths", () => {
+  const source = 'import { S3Client } from "@aws-sdk/client-s3"; const run = () => new S3Client({});';
+  expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network"]);
+});
