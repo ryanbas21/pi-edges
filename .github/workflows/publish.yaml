@@ -21,6 +21,3 @@ jobs:
 
       - run: npm ci
       - uses: changesets/action@v2
-        with:
-          version-script: pnpm run version-packages
-          publish-script: pnpm run release
