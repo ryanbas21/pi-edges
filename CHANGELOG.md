@@ -1,5 +1,13 @@
 # pi-edges
 
+## 0.3.0
+
+### Minor Changes
+
+- [#31](https://github.com/ryanbas21/pi-edges/pull/31) [`c592e25`](https://github.com/ryanbas21/pi-edges/commit/c592e2559cdf113a0d4db92295a09422f7800208) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Reorder tool registrations and rewrite tool descriptions for when/why framing, so the planning tools (find_edges, trace_effect, impact_analysis, check_boundaries) advertise before export_graph. Add find_edges promptSnippet and promptGuidelines so the model sees "call before editing TS/JS" as a system-prompt rule. Append design notes to every find_edges result so the model is told which functions are pure/core candidates, where existing edges live, and what to keep pure. Add mutationAdvice to post-edit tool_result warnings, a "Design next step" footer to trace_effect, and a "Suggested owners" footer to check_boundaries so enforcement points back to the design step. Register before_agent_start to inject a one-line "run find_edges before designing the change" nudge only when the prompt looks like TS/JS implementation work. Bundle an edges-first-design skill (skills/edges-first-design/SKILL.md) that documents the full workflow with a worked oidc-client example.
+  
+  Guide models toward small, targeted analysis calls instead of repository-wide graph output. find_edges now explicitly asks for only target files (and direct dependencies of the change) rather than repository roots or broad globs. trace_effect and impact_analysis are framed as one-function tools for a named seam. export_graph is explicitly marked as a whole-call-graph diagrammer that should not be used for planning or exploration. The before_agent_start hook, prompt guidelines, and bundled skill follow the same narrow-then-iterate discipline.
+
 ## 0.2.0
 
 ### Minor Changes
