@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "outDir": "dist",
+    "rootDir": ".",
     "declaration": true,
     "declarationMap": true,
     "target": "es2023",
@@ -11,5 +12,6 @@
     "allowImportingTsExtensions": false,
     "types": ["node"]
   },
-  "include": ["**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "node_modules", "test"]
 }
