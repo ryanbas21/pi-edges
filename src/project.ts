@@ -87,3 +87,41 @@ export const loadProject = <E, R>(cwd: string, factsIn: (cwd: string, file: stri
     const snapshot: Snapshot = { files: new Map(loaded.flat()), packages: packages.flat() };
     return snapshot;
   });
+
+// Update a known set of source files without re-enumerating the whole project.
+// Changes to manifests, compiler config, or the effect registry require a full refresh.
+export const refreshProject = <E, R>(
+  cwd: string,
+  previous: Snapshot,
+  changedFiles: ReadonlyArray<string>,
+  factsIn: (cwd: string, file: string) => Effect.Effect<Facts, E, R>,
+) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const normalized = changedFiles.map((file) => path.relative(cwd, path.resolve(cwd, file)).replace(/\\/g, "/"));
+    const requiresFullRefresh = normalized.some((file) =>
+      file === ".pi/edges.json" ||
+      file === "package.json" ||
+      file.endsWith("/package.json") ||
+      file === "pnpm-workspace.yaml" ||
+      file === "tsconfig.json" ||
+      file.endsWith("/tsconfig.json"),
+    );
+    if (requiresFullRefresh) return yield* loadProject(cwd, factsIn);
+
+    const files = new Map(previous.files);
+    for (const relative of normalized) {
+      if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative) || !isSource(relative)) continue;
+      const absolute = path.resolve(cwd, relative);
+      if (!(yield* fs.exists(absolute))) {
+        files.delete(absolute);
+        continue;
+      }
+      const facts = yield* factsIn(cwd, absolute).pipe(Effect.option);
+      if (facts._tag === "Some") files.set(absolute, facts.value);
+      else files.delete(absolute);
+    }
+    return { files, packages: previous.packages } satisfies Snapshot;
+  });
+

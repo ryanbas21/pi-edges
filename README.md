@@ -69,7 +69,7 @@ The `find_edges` tool is available to the agent. Pass the source paths to inspec
 
 The extension also compares project snapshots around likely file mutations. If a change introduces a newly detected effect, it appends an advisory to the tool result, suggesting that the effect be moved to an outer layer and passed in.
 
-The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console.
+The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console. Built-in single-file edits refresh only the changed source file; shell/patch operations and project manifest/config changes trigger a full re-index.
 
 ## Interactive commands
 
