@@ -6,5 +6,6 @@ test("exposes analyze, check, and baseline as Effect CLI subcommands", () => {
     "analyze",
     "check",
     "baseline",
+    "graph",
   ]);
 });

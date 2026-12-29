@@ -51,4 +51,6 @@ jobs:
           node dist/src/cli-main.js --help
           node dist/src/cli-main.js analyze src/index.ts
           node dist/src/cli-main.js check
+          node dist/src/cli-main.js graph > /tmp/pi-edges.mmd
+          grep -q '^flowchart LR' /tmp/pi-edges.mmd
       - run: pnpm test

@@ -4,7 +4,8 @@ import { makeCache } from "./cache.js";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { readProjectConfig } from "./config.js";
 import { report } from "./core.js";
-import { link } from "./link.js";
+import { link, linkDetailed } from "./link.js";
+import { toMermaid } from "./diagram.js";
 import { loadProject } from "./project.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
 
@@ -71,7 +72,22 @@ const baseline = Command.make("baseline", {}, () =>
   }),
 ).pipe(Command.withDescription("Accept current unsuppressed findings as the baseline"));
 
+const graph = Command.make("graph", {}, () =>
+  Effect.gen(function*() {
+    const cwd = process.cwd();
+    const path = yield* Path.Path;
+    const factsIn = yield* makeCache;
+    const snapshot = yield* loadProject(cwd, factsIn);
+    const linked = linkDetailed(
+      snapshot.files,
+      (from, specifier) => path.resolve(path.dirname(from), specifier),
+      snapshot.packages,
+    );
+    yield* Console.log(toMermaid(linked, cwd));
+  }),
+).pipe(Command.withDescription("Export a Mermaid call/effect graph"));
+
 export const cliCommand = Command.make("pi-edges").pipe(
   Command.withDescription("Inspect effects and enforce architecture boundaries"),
-  Command.withSubcommands([analyze, check, baseline]),
+  Command.withSubcommands([analyze, check, baseline, graph]),
 );

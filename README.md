@@ -22,7 +22,7 @@ pi -e ./src/index.ts
 
 ## Standalone CLI and CI
 
-The npm package also provides a `pi-edges` executable, implemented with Effect's typed CLI command model, so projects can inspect effects and enforce boundary policies without starting Pi:
+The npm package also provides a `pi-edges` executable, implemented with Effect v4's typed CLI API from `effect/cli`, so projects can inspect effects and enforce boundary policies without starting Pi:
 
 ```bash
 # Analyze selected files (or the whole indexed project)
@@ -33,6 +33,9 @@ pi-edges check
 
 # Explicitly accept the current unsuppressed findings as the baseline
 pi-edges baseline
+
+# Export a Mermaid architecture diagram
+pi-edges graph > architecture.mmd
 ```
 
 Use `pi-edges check` in CI to prevent new boundary violations while allowing existing baseline findings and reasoned suppressions to remain visible.
@@ -78,6 +81,8 @@ Use `/edges` inside Pi:
 - `/edges refresh` — rebuild the project snapshot after external changes.
 - `/edges check` — evaluate configured architecture boundary rules, showing new, known-baseline, and suppressed findings.
 - `/edges baseline` — accept the current unsuppressed boundary findings as the project's baseline.
+
+The `export_graph` tool returns a Mermaid flowchart of resolved call relationships and terminal effect edges. The CLI's `graph` command writes the same diagram to stdout, so it can be saved as a `.mmd` file and rendered by Mermaid-compatible tools.
 
 The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
 
