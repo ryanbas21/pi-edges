@@ -21,7 +21,7 @@ test("traces an imported call to its direct network effect", () => {
       { file: app, fn: "handle", line: 1 },
       { file: db, fn: "save", line: 1 },
     ],
-    effect: { primitive: "fetch", line: 1 },
+    effect: { primitive: "fetch", confidence: "high", line: 1 },
   });
 });
 
