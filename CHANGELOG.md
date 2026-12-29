@@ -1,5 +1,55 @@
 # pi-edges
 
+## 0.1.0
+
+### Minor Changes
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Support project-local custom effect rules in .pi/edges.json, including aliased named imports and automatic cache invalidation when the registry changes.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add explicit boundary baselines with /edges baseline and report new findings separately from previously accepted violations.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add project-configured architectural boundary policies, structured violation reporting, a check_boundaries agent tool, and /edges check.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add built-in effect adapters for popular HTTP, cloud SDK, database, cache, and storage client packages.
+
+- [#9](https://github.com/ryanbas21/pi-edges/pull/9) [`fd67d66`](https://github.com/ryanbas21/pi-edges/commit/fd67d66c856f89fd6b8db7503580b8c2b2e535da) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add an interactive /edges command for project overview, effectful-file reports, per-file inspection, and explicit index refresh.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add Mermaid architecture graph export through the export_graph agent tool and pi-edges graph CLI command.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Publish a standalone pi-edges CLI with analyze, check, and baseline commands, including non-zero CI status for new boundary violations.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add the trace_effect agent tool to reconstruct call paths from a selected function to detected side-effect primitives.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Add the impact_analysis tool to find direct and transitive statically resolved callers of a function, with call-site locations and its detected effects.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Annotate effect edges with high/medium/low confidence based on direct recognition, propagated calls, or unresolved calls, and expose the label in reports and tools.
+
+### Patch Changes
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Watch shell and custom file mutations, compare project snapshots safely across concurrent tool calls, handle partial failures, and clean up interception state when tool execution ends.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Support reasoned, narrowly-scoped boundary suppressions while keeping suppressed findings visible in reports.
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Improve syntactic effect recognition for shadowed globals, browser globals, namespace imports, timers, crypto, operating-system APIs, and browser network constructors.
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Reuse session project snapshots as mutation baselines to avoid redundant full-project scans, and refresh the snapshot after completed mutations.
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Make cache, package-manifest, analyzer, and lifecycle failures observable while preserving graceful fallback behavior.
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Ship the compiled Pi extension entrypoint, exclude test output from the published package, and verify the npm tarball contents in CI.
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Document the current effect categories, agent workflow, mutation warnings, cache behavior, limitations, and development validation steps.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Incrementally refresh known single-file mutations while retaining full project rescans for shell, patch, manifest and analyzer-config changes.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Treat an absent persistent cache entry as a normal cache miss instead of logging it as a cache read failure.
+
+- [#8](https://github.com/ryanbas21/pi-edges/pull/8) [`e4b62dd`](https://github.com/ryanbas21/pi-edges/commit/e4b62dd0a8d79147dcf15054e17e82b3f934685c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Harden the Pi mutation interception lifecycle, partial-failure analysis, analyzer classification, cache diagnostics, and production packaging.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Display /edges command results in a persistent Pi widget above the editor and add /edges clear to dismiss it.
+
+- [#10](https://github.com/ryanbas21/pi-edges/pull/10) [`fdb1dc4`](https://github.com/ryanbas21/pi-edges/commit/fdb1dc4c8794fc9d06c4bad2d84602ee35ae554c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Make analyzer-version hashing work from both source checkouts and compiled npm packages, and smoke-test the compiled extension against a real project file in CI.
+
 ## 0.0.0
 
 ### Patch Changes
