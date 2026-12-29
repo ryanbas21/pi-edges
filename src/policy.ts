@@ -1,5 +1,5 @@
 import type { Category, Edge } from "./core.js";
-import type { BoundaryRule } from "./config.js";
+import type { BoundaryRule, BoundarySuppression } from "./config.js";
 
 export interface BoundaryViolation {
   rule: string;
@@ -66,12 +66,40 @@ export const checkBoundaries = (
   );
 };
 
+export interface SuppressionResult {
+  active: ReadonlyArray<BoundaryViolation>;
+  suppressed: ReadonlyArray<BoundaryViolation & { reason: string }>;
+}
+
+export const applySuppressions = (
+  violations: ReadonlyArray<BoundaryViolation>,
+  suppressions: ReadonlyArray<BoundarySuppression>,
+): SuppressionResult => {
+  const active: BoundaryViolation[] = [];
+  const suppressed: Array<BoundaryViolation & { reason: string }> = [];
+  for (const violation of violations) {
+    const match = suppressions.find((rule) =>
+      (rule.rule === undefined || rule.rule === violation.rule) &&
+      (rule.file === undefined || glob(rule.file).test(violation.file)) &&
+      (rule.fn === undefined || rule.fn === violation.fn) &&
+      (rule.primitive === undefined || rule.primitive === violation.primitive) &&
+      (rule.category === undefined || rule.category === violation.category),
+    );
+    if (match) suppressed.push({ ...violation, reason: match.reason });
+    else active.push(violation);
+  }
+  return { active, suppressed };
+};
+
 export const formatBoundaryViolations = (
   violations: ReadonlyArray<BoundaryViolation>,
+  suppressed: ReadonlyArray<BoundaryViolation & { reason: string }>,
   rulesChecked: number,
-): string => violations.length
-  ? [
-      `Boundary violations: ${violations.length} across ${rulesChecked} rules`,
-      ...violations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (${v.severity}: ${v.rule}) — ${v.message}`),
-    ].join("\n")
-  : `No boundary violations across ${rulesChecked} configured rules.`;
+): string => {
+  const lines = [
+    `Boundary check: ${violations.length} active, ${suppressed.length} suppressed across ${rulesChecked} rules`,
+    ...violations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (${v.severity}: ${v.rule}) — ${v.message}`),
+    ...suppressed.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (suppressed: ${v.reason})`),
+  ];
+  return lines.join("\\n");
+};

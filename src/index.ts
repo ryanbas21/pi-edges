@@ -8,7 +8,7 @@ import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
 import { link, linkDetailed } from "./link.js";
 import { readProjectConfig } from "./config.js";
-import { checkBoundaries, formatBoundaryViolations } from "./policy.js";
+import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
 import { loadProject, type Snapshot } from "./project.js";
 
 const Params = Schema.Struct({
@@ -158,7 +158,8 @@ export default function(pi: ExtensionAPI) {
             const config = yield* readProjectConfig(ctx.cwd);
             const graph = yield* graphOf(snapshot);
             const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
-            return formatBoundaryViolations(violations, config.boundaries.length);
+            const result = applySuppressions(violations, config.suppressions);
+            return formatBoundaryViolations(result.active, result.suppressed, config.boundaries.length);
           }
 
           if (action === "refresh") {
@@ -232,9 +233,10 @@ export default function(pi: ExtensionAPI) {
         const config = yield* readProjectConfig(ctx.cwd);
         const graph = yield* graphOf(snapshot);
         const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
+        const result = applySuppressions(violations, config.suppressions);
         return {
-          content: [{ type: "text" as const, text: formatBoundaryViolations(violations, config.boundaries.length) }],
-          details: { rulesChecked: config.boundaries.length, violations },
+          content: [{ type: "text" as const, text: formatBoundaryViolations(result.active, result.suppressed, config.boundaries.length) }],
+          details: { rulesChecked: config.boundaries.length, violations: result.active, suppressed: result.suppressed },
         };
       }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
       return runtime.runPromise(program, { signal });
