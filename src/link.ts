@@ -56,11 +56,16 @@ export const unresolved = (from: string, name: string, line: number): Edge => ({
   fn: from, primitive: `${name}()`, category: "unknown", line,
 });
 
-export const link = (
+export interface LinkedProject {
+  edges: ReadonlyMap<string, ReadonlyArray<Edge>>;
+  calls: ReadonlyArray<Call>;
+}
+
+export const linkDetailed = (
   project: Project,
   join: Join,
   packages: ReadonlyArray<Package> = [],
-): ReadonlyMap<string, ReadonlyArray<Edge>> => {
+): LinkedProject => {
   const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
   const id = (file: string, fn: string) => `${file}#${fn}`;
   const edges: Edge[] = [];
@@ -83,5 +88,11 @@ export const link = (
     const primitive = edge.primitive.replace(`${file}#`, "");
     result.get(file)!.push({ ...edge, fn, primitive });
   }
-  return result;
+  return { edges: result, calls };
 };
+
+export const link = (
+  project: Project,
+  join: Join,
+  packages: ReadonlyArray<Package> = [],
+): ReadonlyMap<string, ReadonlyArray<Edge>> => linkDetailed(project, join, packages).edges;
