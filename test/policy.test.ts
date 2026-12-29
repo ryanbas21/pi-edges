@@ -21,7 +21,7 @@ test("matches project-relative glob rules and reports structured violations", ()
   const violations = checkBoundaries(graph, rules, (file) => file.replace("/repo/", ""));
   expect(violations).toHaveLength(1);
   expect(violations[0]?.file).toBe("src/domain/user.ts");
-  expect(formatBoundaryViolations(violations, [], 1)).toContain("1 active, 0 suppressed");
+  expect(formatBoundaryViolations(violations, [], [], 1)).toContain("1 new, 0 baseline, 0 suppressed");
 });
 
 test("suppresses only matching findings and keeps reasons visible", () => {
@@ -43,5 +43,5 @@ test("suppresses only matching findings and keeps reasons visible", () => {
   }]);
   expect(result.active.map((v) => v.fn)).toEqual(["saveUser"]);
   expect(result.suppressed[0]?.reason).toBe("Temporary migration exception.");
-  expect(formatBoundaryViolations(result.active, result.suppressed, 1)).toContain("suppressed: Temporary migration exception.");
+  expect(formatBoundaryViolations(result.active, [], result.suppressed, 1)).toContain("suppressed: Temporary migration exception.");
 });
