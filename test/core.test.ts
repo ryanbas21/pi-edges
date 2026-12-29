@@ -16,6 +16,24 @@ test("tracks imported node modules but not type imports", () => {
   expect(names('import type { Stats } from "fs"; const f = (s: Stats) => s.size;')).toEqual([]);
 });
 
+test("propagates concrete categories when an intermediate call is also unresolved", () => {
+  const source = "const save = () => fetch('/x'); const run = () => { mystery(); save(); }; const parent = () => run();";
+  const found = findEdges("a.ts", source);
+  const inherited = found.filter((edge) => edge.fn === "parent");
+  expect(inherited.map((edge) => edge.category)).toEqual(["network"]);
+});
+
+test("keeps concrete propagation when unresolved calls come from an object binding", () => {
+  const source = "const api = { read: () => fetch('/x'), unknown: () => mystery() }; const parent = () => { api.unknown(); api.read(); };";
+  expect(findEdges("a.ts", source).filter((edge) => edge.fn === "parent").map((edge) => edge.category)).toEqual(["unknown", "network"]);
+});
+
+test("reports a concrete category newly added to an unresolved call", () => {
+  const before = findEdges("a.ts", "const run = () => load(); const load = () => mystery();");
+  const after = findEdges("a.ts", "const run = () => load(); const load = () => { mystery(); fetch('/x'); };");
+  expect(newEdges(before, after).map((edge) => [edge.fn, edge.category])).toEqual([["load", "network"], ["run", "network"]]);
+});
+
 test("moving lines is not a regression", () => {
   const a = findEdges("a.ts", "const f = () => fetch('/x');");
   const b = findEdges("a.ts", "\n\nconst f = () => fetch('/x');");
@@ -38,6 +56,16 @@ test("qualifies object methods and nested functions", () => {
 test("categorizes each kind of rule", () => {
   const src = 'import { get } from "node:https"; function f() { get("u"); new Date(); console.log(process.env); }';
   expect(findEdges("a.ts", src).map((e) => e.category)).toEqual(["network", "clock", "console", "process"]);
+});
+
+test("does not resolve a member call on a shadowing parameter to a local object", () => {
+  const found = findEdges("a.ts", "const api = { read: () => fetch('/x') }; const run = (api: { read: () => void }) => api.read();");
+  expect(found.filter((edge) => edge.fn === "run").map((edge) => edge.category)).toEqual(["unknown"]);
+});
+
+test("does not resolve a shadowed name to an outer effectful function", () => {
+  const found = findEdges("a.ts", "const helper = () => fetch('/x'); const run = (helper: () => void) => helper();");
+  expect(found.map((edge) => [edge.fn, edge.category])).toEqual([["helper", "network"], ["run", "unknown"]]);
 });
 
 test("propagates effects up through local calls, including cycles", () => {
@@ -70,6 +98,11 @@ test("marks unresolved calls unknown and propagates it", () => {
 test("names Effect generators and trusts effect combinators", () => {
   const src = 'import { Effect } from "effect"; const load = Effect.fn("load")(function* () { yield* Effect.sync(() => fetch("/x")); });';
   expect(names(src)).toEqual(["load:fetch"]);
+});
+
+test("does not classify block-scoped shadowed names outside their block", () => {
+  const source = "const run = () => { { const fetch = () => 1; fetch(); } fetch('/x'); };";
+  expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network"]);
 });
 
 test("does not classify shadowed ambient names as platform effects", () => {
