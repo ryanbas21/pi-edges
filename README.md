@@ -60,7 +60,7 @@ Use `/edges` inside Pi:
 - `/edges file src/path.ts` — show the effect edges for one source file.
 - `/edges refresh` — rebuild the project snapshot after external changes.
 
-The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result.
+The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
 
 ## What the analysis means
 

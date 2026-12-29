@@ -5,6 +5,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { makeCache } from "./cache.js";
 import { Category, newEdges, report } from "./core.js";
 import { traceEffects } from "./trace.js";
+import { impactAnalysis } from "./impact.js";
+import { linkDetailed } from "./link.js";
 import { link } from "./link.js";
 import { loadProject, type Snapshot } from "./project.js";
 
@@ -15,6 +17,10 @@ const TraceParams = Schema.Struct({
   file: Schema.String.annotate({ description: "Source file containing the function" }),
   fn: Schema.String.annotate({ description: "Function name as displayed by find_edges" }),
   category: Schema.optionalKey(Schema.Literals(Category)),
+});
+const ImpactParams = Schema.Struct({
+  file: Schema.String.annotate({ description: "Source file containing the function" }),
+  fn: Schema.String.annotate({ description: "Function name whose callers should be found" }),
 });
 
 // Pi's built-in edit/write tools are obvious mutations. Shell tools are included
@@ -198,6 +204,49 @@ export default function(pi: ExtensionAPI) {
       ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
       if (ctx.hasUI) ctx.ui.notify(output, "info");
       else console.log(output);
+    },
+  });
+
+  pi.registerTool({
+    name: "impact_analysis",
+    label: "Impact analysis",
+    description: "Find direct and transitive callers of a function across the project, including resolved relative imports, barrel exports and workspace packages. Also report the effects currently associated with the target function.",
+    parameters: Schema.toJsonSchemaDocument(ImpactParams).schema,
+    execute(_id, params, signal, _onUpdate, ctx) {
+      const program = Effect.gen(function*() {
+        const { file, fn } = yield* Schema.decodeUnknownEffect(ImpactParams)(params);
+        const path = yield* Path.Path;
+        const snapshot = yield* indexProject(ctx.cwd);
+        if (baselines.size === 0) currentSnapshot = snapshot;
+        const linked = linkDetailed(
+          snapshot.files,
+          (from, specifier) => path.resolve(path.dirname(from), specifier),
+          snapshot.packages,
+        );
+        const result = impactAnalysis(linked, path.resolve(ctx.cwd, file), fn);
+        const target = `${path.relative(ctx.cwd, result.target.file)}#${result.target.fn}`;
+        const effects = result.effects.length
+          ? result.effects.map((edge) => `  ${edge.primitive} [${edge.category}] line ${edge.line}`)
+          : ["  none detected"];
+        const callers = result.callers.length
+          ? result.callers.map((caller) =>
+              `  ${"  ".repeat(caller.depth - 1)}${path.relative(ctx.cwd, caller.file)}#${caller.fn} (depth ${caller.depth}, call lines ${caller.callSites.join(", ")})`,
+            )
+          : ["  none found"];
+        const text = [
+          `Impact analysis: ${target}`,
+          "Detected effects:",
+          ...effects,
+          `Resolved callers (${result.callers.length}):`,
+          ...callers,
+          "Caller results include only statically resolved call sites.",
+        ].join("\\n");
+        return {
+          content: [{ type: "text" as const, text }],
+          details: result,
+        };
+      }).pipe(Effect.tapError((error) => logFailure("impact_analysis", error)));
+      return runtime.runPromise(program, { signal });
     },
   });
 
