@@ -20,6 +20,23 @@ pnpm build
 pi -e ./src/index.ts
 ```
 
+## Standalone CLI and CI
+
+The npm package also provides a `pi-edges` executable, implemented with Effect's typed CLI command model, so projects can inspect effects and enforce boundary policies without starting Pi:
+
+```bash
+# Analyze selected files (or the whole indexed project)
+pi-edges analyze src/domain/user.ts src/services/user.ts
+
+# Check configured boundaries; exits 1 when new violations are found
+pi-edges check
+
+# Explicitly accept the current unsuppressed findings as the baseline
+pi-edges baseline
+```
+
+Use `pi-edges check` in CI to prevent new boundary violations while allowing existing baseline findings and reasoned suppressions to remain visible.
+
 ## What it detects
 
 The analyzer currently recognizes these effect categories:
@@ -151,7 +168,7 @@ pnpm test
 npm pack --dry-run
 ```
 
-CI checks type safety, the production build, the packaged Pi extension entrypoint and the test suite.
+CI checks type safety, the production build, the packaged Pi extension entrypoint, the compiled extension smoke test, the CLI help/analyze/check commands and the test suite.
 
 ## Design goal
 
