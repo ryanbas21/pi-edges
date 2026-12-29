@@ -6,8 +6,10 @@ import { effectImports, isPure, rootName } from "./pure.js";
 
 export const Category = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console", "unknown"] as const;
 export type Category = (typeof Category)[number];
+export const Confidence = ["high", "medium", "low"] as const;
+export type Confidence = (typeof Confidence)[number];
 
-export interface Edge { fn: string; primitive: string; category: Category; line: number }
+export interface Edge { fn: string; primitive: string; category: Category; confidence: Confidence; line: number }
 
 export interface EffectRule {
   module: string;
@@ -94,10 +96,10 @@ function* walk(node: ts.Node, file: ts.SourceFile, outer: ReadonlyArray<string> 
   for (const child of node.getChildren(file)) yield* walk(child, file, scope);
 }
 
-type Match = Pick<Edge, "primitive" | "category">;
+type Match = Pick<Edge, "primitive" | "category" | "confidence">;
 
-const match = (primitive: string, category: Category | undefined): Match | undefined =>
-  category && { primitive, category };
+const match = (primitive: string, category: Category | undefined, confidence: Confidence = "high"): Match | undefined =>
+  category && { primitive, category, confidence };
 
 const bindingHas = (binding: ts.BindingName, name: string): boolean => {
   if (ts.isIdentifier(binding)) return binding.text === name;
@@ -290,7 +292,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
       resolveLocal(callee, scope, functions, containers) || isImported(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const primitive = `${callee.getText(file).replace(/\s+/g, "").slice(0, 40)}()`;
-    return [{ fn: qualified(scope), primitive, category: "unknown", line: lineOf(node) }];
+    return [{ fn: qualified(scope), primitive, category: "unknown", confidence: "low", line: lineOf(node) }];
   });
   return { edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) };
 };

@@ -4,11 +4,11 @@ import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "..
 test("matches project-relative glob rules and reports structured violations", () => {
   const graph = new Map([
     ["/repo/src/domain/user.ts", [
-      { fn: "loadUser", primitive: "fetch", category: "network" as const, line: 7 },
-      { fn: "loadUser", primitive: "console", category: "console" as const, line: 8 },
+      { fn: "loadUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 7 },
+      { fn: "loadUser", primitive: "console", category: "console" as const, confidence: "high" as const, line: 8 },
     ]],
     ["/repo/src/infrastructure/api.ts", [
-      { fn: "getUser", primitive: "fetch", category: "network" as const, line: 3 },
+      { fn: "getUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 3 },
     ]],
   ]);
   const rules = [{
@@ -26,8 +26,8 @@ test("matches project-relative glob rules and reports structured violations", ()
 
 test("suppresses only matching findings and keeps reasons visible", () => {
   const graph = new Map([["/repo/src/domain/user.ts", [
-    { fn: "loadUser", primitive: "fetch", category: "network" as const, line: 7 },
-    { fn: "saveUser", primitive: "writeFile", category: "fs" as const, line: 9 },
+    { fn: "loadUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 7 },
+    { fn: "saveUser", primitive: "writeFile", category: "fs" as const, confidence: "high" as const, line: 9 },
   ]]]);
   const violations = checkBoundaries(graph, [{
     name: "domain-no-io",

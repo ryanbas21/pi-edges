@@ -1,4 +1,4 @@
-import type { Category, Edge } from "./core.js";
+import type { Category, Confidence, Edge } from "./core.js";
 import type { BoundaryRule, BoundarySuppression } from "./config.js";
 
 export interface BoundaryViolation {
@@ -8,6 +8,7 @@ export interface BoundaryViolation {
   fn: string;
   primitive: string;
   category: Category;
+  confidence: Confidence;
   line: number;
   message: string;
 }
@@ -55,6 +56,7 @@ export const checkBoundaries = (
           fn: edge.fn,
           primitive: edge.primitive,
           category: edge.category,
+          confidence: edge.confidence,
           line: edge.line,
           message: rule.message ?? `${edge.category} effect is not allowed in ${file}`,
         });
@@ -99,9 +101,9 @@ export const formatBoundaryViolations = (
 ): string => {
   const lines = [
     `Boundary check: ${newViolations.length} new, ${baselineViolations.length} baseline, ${suppressed.length} suppressed across ${rulesChecked} rules`,
-    ...newViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (${v.severity}: ${v.rule}) — ${v.message}`),
-    ...baselineViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (baseline: ${v.rule})`),
-    ...suppressed.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (suppressed: ${v.reason})`),
+    ...newViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}/${v.confidence}] (${v.severity}: ${v.rule}) — ${v.message}`),
+    ...baselineViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}/${v.confidence}] (baseline: ${v.rule})`),
+    ...suppressed.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}/${v.confidence}] (suppressed: ${v.reason})`),
   ];
   return lines.join("\n");
 };

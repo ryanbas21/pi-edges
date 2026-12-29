@@ -9,6 +9,7 @@ const violation = (line: number): BoundaryViolation => ({
   fn: "loadUser",
   primitive: "fetch",
   category: "network",
+  confidence: "high",
   line,
   message: "No network in domain.",
 });

@@ -3,7 +3,7 @@ import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, Category } from "./core.js";
+import { analyze, Category, Confidence } from "./core.js";
 import { readProjectConfig } from "./config.js";
 
 const Registry = Schema.fromJsonString(Schema.Struct({
@@ -19,7 +19,7 @@ const Entry = Schema.fromJsonString(
     key: Schema.String,
     facts: Schema.Struct({
       edges: Schema.Array(
-        Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), line: Schema.Number }),
+        Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), confidence: Schema.Literals(Confidence), line: Schema.Number }),
       ),
       calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
       pending: Schema.Array(Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number })),
