@@ -43,5 +43,5 @@ test("suppresses only matching findings and keeps reasons visible", () => {
   }]);
   expect(result.active.map((v) => v.fn)).toEqual(["saveUser"]);
   expect(result.suppressed[0]?.reason).toBe("Temporary migration exception.");
-  expect(formatBoundaryViolations(result.active, result.suppressed, 1)).toContain("suppressed: Temporary migration exception.");
+  expect(formatBoundaryViolations(result.active, [], result.suppressed, 1)).toContain("suppressed: Temporary migration exception.");
 });
