@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "type": "module",
   "private": false,
+  "keywords": ["pi-package"],
   "repository": {
     "url": "https://github.com/ryanbas21/pi-edges/"
   },

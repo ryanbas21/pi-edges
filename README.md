@@ -73,7 +73,7 @@ The cache is stored under `.pi/cache/edges`, keyed by source content and analyze
 
 ## Interactive commands
 
-Use `/edges` inside Pi:
+Use `/edges` inside Pi. Results appear in a persistent widget above the editor, so overview and file reports stay visible while you work:
 
 - `/edges` or `/edges overview` — summarize indexed files, effect categories and unresolved calls.
 - `/edges report` — list files that contain effects or unresolved calls.
@@ -81,10 +81,22 @@ Use `/edges` inside Pi:
 - `/edges refresh` — rebuild the project snapshot after external changes.
 - `/edges check` — evaluate configured architecture boundary rules, showing new, known-baseline, and suppressed findings.
 - `/edges baseline` — accept the current unsuppressed boundary findings as the project's baseline.
+- `/edges clear` — clear the persistent effect-map widget.
 
 The `export_graph` tool returns a Mermaid flowchart of resolved call relationships and terminal effect edges. The CLI's `graph` command writes the same diagram to stdout, so it can be saved as a `.mmd` file and rendered by Mermaid-compatible tools.
 
 The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
+
+## Built-in library adapters
+
+Built-in import rules cover common I/O clients without project configuration:
+
+| Category | Packages |
+| --- | --- |
+| `network` | Axios, Got, Ky, node-fetch, cross-fetch, GraphQL Request, SuperAgent, Apollo Client, AWS SDK clients, Google Cloud clients |
+| `storage` | Prisma Client, PostgreSQL drivers, MySQL drivers, MongoDB/Mongoose, Redis clients, SQLite drivers, Elasticsearch |
+
+These are module-level heuristics: imported values from these packages are treated as effects. If a package exposes pure helpers alongside I/O clients, use a project-specific rule with an explicit `imports` allowlist or avoid broad custom rules.
 
 ## Custom effect registry
 
