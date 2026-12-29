@@ -7,6 +7,7 @@ import { Category, newEdges, report } from "./core.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
 import { link, linkDetailed } from "./link.js";
+import { toMermaid } from "./diagram.js";
 import { readProjectConfig } from "./config.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
@@ -231,6 +232,32 @@ export default function(pi: ExtensionAPI) {
       ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
       if (ctx.hasUI) ctx.ui.notify(output, "info");
       else console.log(output);
+    },
+  });
+
+  pi.registerTool({
+    name: "export_graph",
+    label: "Export architecture graph",
+    description: "Export the resolved project call graph and detected effect edges as a Mermaid flowchart.",
+    parameters: Schema.toJsonSchemaDocument(Schema.Struct({})).schema,
+    execute(_id, params, signal, _onUpdate, ctx) {
+      const program = Effect.gen(function*() {
+        yield* Schema.decodeUnknownEffect(Schema.Struct({}))(params);
+        const path = yield* Path.Path;
+        const snapshot = yield* indexProject(ctx.cwd);
+        if (baselines.size === 0) currentSnapshot = snapshot;
+        const linked = linkDetailed(
+          snapshot.files,
+          (from, specifier) => path.resolve(path.dirname(from), specifier),
+          snapshot.packages,
+        );
+        const mermaid = toMermaid(linked, ctx.cwd);
+        return {
+          content: [{ type: "text" as const, text: mermaid }],
+          details: { format: "mermaid", sourceFiles: snapshot.files.size },
+        };
+      }).pipe(Effect.tapError((error) => logFailure("export_graph", error)));
+      return runtime.runPromise(program, { signal });
     },
   });
 
