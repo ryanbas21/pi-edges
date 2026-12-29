@@ -92,14 +92,16 @@ export const applySuppressions = (
 };
 
 export const formatBoundaryViolations = (
-  violations: ReadonlyArray<BoundaryViolation>,
+  newViolations: ReadonlyArray<BoundaryViolation>,
+  baselineViolations: ReadonlyArray<BoundaryViolation>,
   suppressed: ReadonlyArray<BoundaryViolation & { reason: string }>,
   rulesChecked: number,
 ): string => {
   const lines = [
-    `Boundary check: ${violations.length} active, ${suppressed.length} suppressed across ${rulesChecked} rules`,
-    ...violations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (${v.severity}: ${v.rule}) — ${v.message}`),
+    `Boundary check: ${newViolations.length} new, ${baselineViolations.length} baseline, ${suppressed.length} suppressed across ${rulesChecked} rules`,
+    ...newViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (${v.severity}: ${v.rule}) — ${v.message}`),
+    ...baselineViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (baseline: ${v.rule})`),
     ...suppressed.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (suppressed: ${v.reason})`),
   ];
-  return lines.join("\n");
+  return lines.join("\\n");
 };

@@ -9,6 +9,7 @@ import { impactAnalysis } from "./impact.js";
 import { link, linkDetailed } from "./link.js";
 import { readProjectConfig } from "./config.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
+import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { loadProject, type Snapshot } from "./project.js";
 
 const Params = Schema.Struct({
@@ -146,12 +147,24 @@ export default function(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("edges", {
-    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|check|file <path>]",
+    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|check|baseline|file <path>]",
     handler: async (args, ctx) => {
       const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
       const output = await runtime.runPromise(
         Effect.gen(function*() {
           const path = yield* Path.Path;
+          if (action === "baseline") {
+            const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
+            currentSnapshot = snapshot;
+            const config = yield* readProjectConfig(ctx.cwd);
+            const graph = yield* graphOf(snapshot);
+            const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
+            const result = applySuppressions(violations, config.suppressions);
+            const baseline = createBaseline(result.active);
+            yield* writeBaseline(ctx.cwd, baseline);
+            return `Wrote ${baseline.entries.length} known boundary findings to .pi/edges-baseline.json. Run /edges check to see only new findings.`;
+          }
+
           if (action === "check") {
             const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
             currentSnapshot = snapshot;
@@ -159,7 +172,9 @@ export default function(pi: ExtensionAPI) {
             const graph = yield* graphOf(snapshot);
             const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
             const result = applySuppressions(violations, config.suppressions);
-            return formatBoundaryViolations(result.active, result.suppressed, config.boundaries.length);
+            const baseline = yield* readBaseline(ctx.cwd);
+            const comparison = compareBaseline(result.active, baseline);
+            return formatBoundaryViolations(comparison.newViolations, comparison.baselineViolations, result.suppressed, config.boundaries.length);
           }
 
           if (action === "refresh") {
@@ -182,7 +197,7 @@ export default function(pi: ExtensionAPI) {
           }
 
           if (action !== "overview" && action !== "report") {
-            return "Usage: /edges [overview|report|refresh|check|file <path>]";
+            return "Usage: /edges [overview|report|refresh|check|baseline|file <path>]";
           }
 
           const files = [...graph.entries()].flatMap(([file, edges]) =>
@@ -234,9 +249,16 @@ export default function(pi: ExtensionAPI) {
         const graph = yield* graphOf(snapshot);
         const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
         const result = applySuppressions(violations, config.suppressions);
+        const baseline = yield* readBaseline(ctx.cwd);
+        const comparison = compareBaseline(result.active, baseline);
         return {
-          content: [{ type: "text" as const, text: formatBoundaryViolations(result.active, result.suppressed, config.boundaries.length) }],
-          details: { rulesChecked: config.boundaries.length, violations: result.active, suppressed: result.suppressed },
+          content: [{ type: "text" as const, text: formatBoundaryViolations(comparison.newViolations, comparison.baselineViolations, result.suppressed, config.boundaries.length) }],
+          details: {
+            rulesChecked: config.boundaries.length,
+            newViolations: comparison.newViolations,
+            baselineViolations: comparison.baselineViolations,
+            suppressed: result.suppressed,
+          },
         };
       }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
       return runtime.runPromise(program, { signal });
