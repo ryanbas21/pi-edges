@@ -103,5 +103,5 @@ export const formatBoundaryViolations = (
     ...baselineViolations.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (baseline: ${v.rule})`),
     ...suppressed.map((v) => `${v.file}:${v.line} ${v.fn} -> ${v.primitive} [${v.category}] (suppressed: ${v.reason})`),
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 };
