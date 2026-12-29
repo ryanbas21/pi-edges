@@ -62,6 +62,9 @@ export const makeCache = Effect.gen(function*() {
 
     const stored = yield* onDisk((store) => store.get(id)).pipe(
       Effect.flatMap((json) => Schema.decodeUnknownEffect(Entry)(json)),
+      Effect.tapError((error) => Effect.sync(() =>
+        console.warn(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`),
+      )),
       Effect.option,
     );
     if (Option.isSome(stored) && stored.value.key === key) {
@@ -76,7 +79,12 @@ export const makeCache = Effect.gen(function*() {
         Effect.andThen(Schema.encodeEffect(Entry)(entry)),
         Effect.flatMap((json) => store.set(id, json)),
       ),
-    ).pipe(Effect.ignore);
+    ).pipe(
+      Effect.tapError((error) => Effect.sync(() =>
+        console.warn(`[pi-edges] cache write failed for ${absolute}: ${String(error)}`),
+      )),
+      Effect.ignore,
+    );
     return entry.facts;
   });
 });

@@ -17,4 +17,10 @@ jobs:
           runtime: node@24
           cache: true
       - run: pnpm run typecheck
+      - run: pnpm run build
+      - name: Verify the Pi extension is included in the npm package
+        run: |
+          test -f dist/src/index.js
+          npm pack --dry-run --json > /tmp/pi-edges-pack.json
+          node -e 'const p = JSON.parse(require("node:fs").readFileSync("/tmp/pi-edges-pack.json", "utf8"))[0]; if (!p.files.some((f) => f.path === "dist/src/index.js")) process.exit(1)'
       - run: pnpm test

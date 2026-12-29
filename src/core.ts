@@ -24,11 +24,14 @@ const RULES: ReadonlyMap<string, Category> = new Map([
   ...rules("member", "process", "process.env", "process.exit"),
   ...rules("root", "console", "console"),
   ...rules("root", "storage", "localStorage", "sessionStorage", "indexedDB"),
-  ...rules("root", "dom", "document"),
+  ...rules("root", "dom", "document", "navigator", "location"),
   ...rules("construct", "clock", "Date"),
   ...rules("module", "fs", "fs", "fs/promises"),
-  ...rules("module", "process", "child_process"),
-  ...rules("module", "network", "net", "http", "https", "dns"),
+  ...rules("module", "process", "child_process", "os", "worker_threads", "readline"),
+  ...rules("module", "timer", "timers", "timers/promises"),
+  ...rules("module", "random", "crypto"),
+  ...rules("module", "network", "net", "http", "https", "dns", "tls", "undici"),
+  ...rules("construct", "network", "WebSocket", "XMLHttpRequest", "EventSource"),
 ]);
 
 type Imports = ReadonlyMap<string, Category>;
@@ -81,19 +84,93 @@ type Match = Pick<Edge, "primitive" | "category">;
 const match = (primitive: string, category: Category | undefined): Match | undefined =>
   category && { primitive, category };
 
+const bindingHas = (binding: ts.BindingName, name: string): boolean => {
+  if (ts.isIdentifier(binding)) return binding.text === name;
+  return binding.elements.some((element) => ts.isBindingElement(element) && bindingHas(element.name, name));
+};
+
+// Conservative lexical shadow check for ambient APIs. Prefer an unknown edge to
+// falsely attributing a local function or parameter to a browser/Node global.
+const isShadowed = (name: string, node: ts.Node, file: ts.SourceFile): boolean => {
+  const topLevel = file.statements.some((statement) => {
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause;
+      if (!clause || clause.isTypeOnly) return false;
+      const bindings = clause.namedBindings;
+      return clause.name?.text === name ||
+        (!!bindings && ts.isNamespaceImport(bindings) && bindings.name.text === name) ||
+        (!!bindings && ts.isNamedImports(bindings) &&
+          bindings.elements.some((element) => !element.isTypeOnly && element.name.text === name));
+    }
+    if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement))
+      return statement.name?.text === name;
+    return ts.isVariableStatement(statement) &&
+      statement.declarationList.declarations.some((declaration) => bindingHas(declaration.name, name));
+  });
+  if (topLevel) return true;
+
+  for (let current: ts.Node | undefined = node; current && current !== file; current = current.parent) {
+    if (!ts.isFunctionLike(current)) continue;
+    if (current.parameters.some((parameter) => bindingHas(parameter.name, name))) return true;
+    const body = (current as ts.Node & { body?: ts.Node }).body;
+    if (!body) continue;
+    let found = false;
+    const visit = (child: ts.Node) => {
+      if (found) return;
+      if (child !== body && (ts.isFunctionLike(child) || ts.isClassLike(child))) {
+        if ((ts.isFunctionDeclaration(child) || ts.isClassDeclaration(child)) && child.name?.text === name) found = true;
+        return;
+      }
+      if (ts.isVariableDeclaration(child) && bindingHas(child.name, name)) found = true;
+      if ((ts.isFunctionDeclaration(child) || ts.isClassDeclaration(child)) && child.name?.text === name) found = true;
+      ts.forEachChild(child, visit);
+    };
+    visit(body);
+    if (found) return true;
+  }
+  return false;
+};
+
+const propertyCategory = (full: string, importedCategory: Category | undefined): Category | undefined => {
+  const parts = full.split(".");
+  for (let end = parts.length; end > 0; end--) {
+    const prefix = parts.slice(0, end).join(".");
+    const category = RULES.get(`member:${prefix}`) ?? RULES.get(`root:${prefix}`);
+    if (category) return category;
+  }
+  return importedCategory;
+};
+
 const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match | undefined => {
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
-    const root = node.expression.text;
-    const full = `${root}.${node.name.text}`;
-    return match(full, RULES.get(`member:${full}`) ?? RULES.get(`root:${root}`) ?? imported.get(root));
+  if (ts.isPropertyAccessExpression(node)) {
+    if (ts.isPropertyAccessExpression(node.parent)) return undefined;
+    const raw = node.getText(file);
+    const full = raw.replace(/^(?:globalThis|window)\./, "");
+    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node, file)) || (raw.startsWith("window.") && isShadowed("window", node, file))) return undefined;
+    const root = full.split(".")[0]!;
+    const importedCategory = imported.get(root);
+    if (!importedCategory && isShadowed(root, node, file)) return undefined;
+    return match(full, propertyCategory(full, importedCategory));
   }
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-    const name = node.expression.text;
-    return match(name, RULES.get(`call:${name}`) ?? imported.get(name));
+  if (ts.isCallExpression(node)) {
+    const raw = node.expression.getText(file);
+    const callee = raw.replace(/^(?:globalThis|window)\./, "");
+    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node, file)) || (raw.startsWith("window.") && isShadowed("window", node, file))) return undefined;
+    const root = callee.split(".")[0]!;
+    const importedCategory = imported.get(root);
+    if (!importedCategory && isShadowed(root, node, file)) return undefined;
+    const callCategory = RULES.get(`call:${callee}`);
+    if (callCategory) return match(callee, callCategory);
+    // Named imports are calls through identifiers; namespace member effects
+    // were already recorded on the PropertyAccessExpression above.
+    return ts.isIdentifier(node.expression) && importedCategory ? match(callee, importedCategory) : undefined;
   }
-  if (ts.isNewExpression(node) && !node.arguments?.length) {
+  if (ts.isNewExpression(node)) {
     const name = node.expression.getText(file);
-    return match(`new ${name}()`, RULES.get(`construct:${name}`));
+    if (isShadowed(name, node, file)) return undefined;
+    const category = RULES.get(`construct:${name}`);
+    if (!category || (name === "Date" && node.arguments?.length)) return undefined;
+    return match(`new ${name}()`, category);
   }
   return undefined;
 };

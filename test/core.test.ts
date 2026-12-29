@@ -71,3 +71,36 @@ test("names Effect generators and trusts effect combinators", () => {
   const src = 'import { Effect } from "effect"; const load = Effect.fn("load")(function* () { yield* Effect.sync(() => fetch("/x")); });';
   expect(names(src)).toEqual(["load:fetch"]);
 });
+
+test("does not classify shadowed ambient names as platform effects", () => {
+  expect(names("function fetch() { console.log('local'); } const run = () => fetch();")).toEqual([
+    "fetch:console.log",
+    "run:fetch()",
+  ]);
+  expect(names("const run = (fetch: () => number) => fetch();")).toEqual(["run:fetch()"]);
+});
+
+test("recognizes globalThis and window platform APIs", () => {
+  const found = findEdges("a.ts", "const a = () => globalThis.fetch('/x'); const b = () => window.localStorage.getItem('x');");
+  expect(found.map((edge) => edge.category)).toEqual(["network", "storage"]);
+});
+
+test("recognizes aliased namespace imports", () => {
+  const found = findEdges("a.ts", 'import * as nodeFs from "node:fs"; const load = () => nodeFs.readFileSync("x");');
+  expect(found.map((edge) => edge.category)).toEqual(["fs"]);
+});
+
+test("classifies timer and crypto modules through import aliases", () => {
+  const src = 'import { randomUUID as id } from "node:crypto"; import { setTimeout as sleep } from "node:timers/promises"; const run = () => { id(); sleep(1); };';
+  expect(findEdges("a.ts", src).map((edge) => edge.category)).toEqual(["random", "timer"]);
+});
+
+test("recognizes browser globals and network constructors", () => {
+  const src = "const run = () => { navigator.userAgent; location.href; new WebSocket('wss://example.test'); };";
+  expect(findEdges("a.ts", src).map((edge) => edge.category)).toEqual(["dom", "dom", "network"]);
+});
+
+test("does not treat a shadowed window object as the browser global", () => {
+  const found = findEdges("a.ts", "const run = (window: { fetch: () => void }) => window.fetch();");
+  expect(found.map((edge) => edge.category)).toEqual(["unknown"]);
+});

@@ -38,3 +38,37 @@ test("an edit that taints a caller in another file is reported", async () => {
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
   await handlers.session_shutdown();
 });
+
+test("watches shell mutations, including newly-created files after a failed command", async () => {
+  const handlers: Record<string, any> = {};
+  extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined } as any);
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    const call = { toolCallId: "shell-1", toolName: "bash", input: { command: "cat file && generate-file" }, content: [] };
+    yield* Effect.promise(() => handlers.tool_call(call, { cwd }));
+    yield* fs.writeFileString(`${cwd}/created.ts`, "export const run = () => fetch('/x');");
+    const warning: any = yield* Effect.promise(() => handlers.tool_result({ ...call, isError: true }, { cwd }));
+    expect(warning.content[0].text).toContain("created.ts");
+    expect(warning.content[0].text).toContain("[network]");
+    handlers.tool_execution_end({ toolCallId: "shell-1" });
+    yield* Effect.promise(() => handlers.session_shutdown());
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+});
+
+test("cleans baselines when a tool ends without a tool_result", async () => {
+  const handlers: Record<string, any> = {};
+  extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined } as any);
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    const call = { toolCallId: "blocked-1", toolName: "write", input: { path: "later.ts" }, content: [] };
+    yield* Effect.promise(() => handlers.tool_call(call, { cwd }));
+    handlers.tool_execution_end({ toolCallId: "blocked-1" });
+    yield* fs.writeFileString(`${cwd}/later.ts`, "export const run = () => fetch('/x');");
+    expect(yield* Effect.promise(() => handlers.tool_result({ ...call, isError: false }, { cwd }))).toBeUndefined();
+    yield* Effect.promise(() => handlers.session_shutdown());
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+});

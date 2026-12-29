@@ -24,6 +24,9 @@ const readPackage = (manifest: string) =>
     Effect.flatMap((fs) => fs.readFileString(manifest)),
     Effect.flatMap((json) => Schema.decodeUnknownEffect(Manifest)(json)),
     Effect.map((found): Package[] => [{ ...found, manifest }]),
+    Effect.tapError((error) => Effect.sync(() =>
+      console.warn(`[pi-edges] ignoring invalid package manifest ${manifest}: ${String(error)}`),
+    )),
     Effect.orElseSucceed((): Package[] => []),
   );
 
