@@ -1,0 +1,82 @@
+// Per-file graph facts, held in memory and on disk, keyed by content hash.
+import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect";
+import { Digest } from "effect/crypto";
+import { KeyValueStore } from "effect/persistence";
+import ts from "typescript";
+import { analyze, Category } from "./core.ts";
+
+const Entry = Schema.fromJsonString(
+  Schema.Struct({
+    key: Schema.String,
+    facts: Schema.Struct({
+      edges: Schema.Array(
+        Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), line: Schema.Number }),
+      ),
+      calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
+      pending: Schema.Array(Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number })),
+      imports: Schema.Array(Schema.Struct({ local: Schema.String, name: Schema.String, specifier: Schema.String })),
+      exports: Schema.Array(
+        Schema.Struct({ name: Schema.String, fn: Schema.String, specifier: Schema.optionalKey(Schema.String) }),
+      ),
+    }),
+  }),
+);
+
+const sha256 = Effect.fn("sha256")(function*(text: string) {
+  const digest = yield* Digest.Digest;
+  return yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text));
+});
+
+// Editing the analyzer or upgrading TypeScript invalidates every entry.
+const analyzerVersion = Effect.gen(function*() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const sources = yield* Effect.forEach(["core.ts", "graph.ts", "pure.ts", "modules.ts", "cache.ts"], (name) =>
+    path.fromFileUrl(new URL(name, import.meta.url)).pipe(Effect.flatMap((file) => fs.readFileString(file))),
+  );
+  return yield* sha256(ts.version + sources.join("\0"));
+});
+
+export const makeCache = Effect.gen(function*() {
+  const version = yield* Effect.cached(analyzerVersion);
+  const memory = MutableHashMap.empty<string, typeof Entry.Type>();
+
+  // A broken or unwritable cache only costs a re-analysis.
+  return Effect.fn("factsIn")(function*(cwd: string, file: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const absolute = path.resolve(cwd, file);
+    const source = yield* fs.readFileString(absolute);
+    const key = `${yield* version}:${yield* sha256(source)}`;
+
+    const hot = MutableHashMap.get(memory, absolute);
+    if (Option.isSome(hot) && hot.value.key === key) return hot.value.facts;
+
+    const id = yield* sha256(absolute);
+    const directory = path.join(cwd, ".pi", "cache", "edges");
+    const onDisk = <A, E>(use: (store: KeyValueStore.KeyValueStore) => Effect.Effect<A, E>) =>
+      KeyValueStore.KeyValueStore.pipe(
+        Effect.flatMap(use),
+        Effect.provide(KeyValueStore.layerFileSystem(directory)),
+      );
+
+    const stored = yield* onDisk((store) => store.get(id)).pipe(
+      Effect.flatMap((json) => Schema.decodeUnknownEffect(Entry)(json)),
+      Effect.option,
+    );
+    if (Option.isSome(stored) && stored.value.key === key) {
+      MutableHashMap.set(memory, absolute, stored.value);
+      return stored.value.facts;
+    }
+
+    const entry: typeof Entry.Type = { key, facts: analyze(absolute, source) };
+    MutableHashMap.set(memory, absolute, entry);
+    yield* onDisk((store) =>
+      store.set(".gitignore", "*\n").pipe(
+        Effect.andThen(Schema.encodeEffect(Entry)(entry)),
+        Effect.flatMap((json) => store.set(id, json)),
+      ),
+    ).pipe(Effect.ignore);
+    return entry.facts;
+  });
+});

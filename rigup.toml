@@ -1,0 +1,9 @@
+[rigs.default.riglets]
+my-riglets = [
+  "typescript",
+  "shell",
+  "pi",
+  "pi-personal",
+  "typescript-lsp",
+  "git-setup",
+]

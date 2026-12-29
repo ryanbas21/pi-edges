@@ -1,0 +1,53 @@
+import { posix } from "node:path";
+import { expect, test } from "vitest";
+import { analyze } from "../src/core.ts";
+import { link } from "../src/link.ts";
+
+const run = (files: Record<string, string>) => {
+  const project = new Map(Object.entries(files).map(([p, s]) => [p, analyze(p, s)]));
+  const graph = link(project, (from, spec) => posix.join(posix.dirname(from), spec));
+  return graph.get("/app.ts")!.map((e) => `${e.fn}:${e.primitive}`);
+};
+const app = "import { save } from './lib'; export const main = () => save();";
+const db = "export const write = () => fetch('/x');";
+
+test.each([
+  ["named re-export with rename", "export { write as save } from './db';"],
+  ["star re-export", "export * from './db2';"],
+  ["import then export", "import { write } from './db'; export { write as save };"],
+])("follows a barrel: %s", (_, barrel) => {
+  const found = run({
+    "/app.ts": app,
+    "/lib/index.ts": barrel.replaceAll("'./", "'../"),
+    "/db.ts": db,
+    "/db2.ts": "export { write as save } from './db';",
+  });
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain("/db.ts#write()");
+});
+
+test("a re-export cycle ends as unknown", () => {
+  const found = run({ "/app.ts": app, "/lib.ts": "export * from './other';", "/other.ts": "export * from './lib';" });
+  expect(found).toEqual(["main:save()"]);
+});
+
+test.each([
+  ["exports pointing at dist", { exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } } }, "@s/db"],
+  ["main only", { main: "dist/index.js" }, "@s/db"],
+  ["wildcard subpath", { exports: { "./*": "./dist/*.js" } }, "@s/db/index"],
+  ["no entry fields", {}, "@s/db"],
+])("resolves a workspace package: %s", (_, fields, specifier) => {
+  const files = {
+    "/packages/app/app.ts": `import { write } from '${specifier}'; export const main = () => write();`,
+    "/packages/db/src/index.ts": db,
+  };
+  const project = new Map(Object.entries(files).map(([p, s]) => [p, analyze(p, s)]));
+  const packages = [{ name: "@s/db", manifest: "/packages/db/package.json", ...fields }];
+  const graph = link(project, (from, spec) => posix.join(posix.dirname(from), spec), packages);
+  expect(graph.get("/packages/app/app.ts")![0]).toMatchObject({ fn: "main", category: "network" });
+});
+
+test("an imported effect module is not also unknown", () => {
+  const facts = analyze("/a.ts", "import { readFile } from 'node:fs'; export const f = () => readFile('x');");
+  expect(facts.pending).toEqual([]);
+});
