@@ -48,7 +48,9 @@ jobs:
           NODE
       - name: Smoke-test the CLI
         run: |
-          node dist/src/cli-main.js --help
-          node dist/src/cli-main.js analyze src/index.ts
-          node dist/src/cli-main.js check
+          node dist/src/cli.js --help
+          node dist/src/cli.js analyze src/index.ts
+          node dist/src/cli.js check
+          node dist/src/cli.js graph > /tmp/pi-edges.mmd
+          grep -q '^flowchart LR' /tmp/pi-edges.mmd
       - run: pnpm test
