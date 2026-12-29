@@ -6,8 +6,16 @@ import { effectImports, isPure, rootName } from "./pure.js";
 
 export const Category = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console", "unknown"] as const;
 export type Category = (typeof Category)[number];
+export const Confidence = ["high", "medium", "low"] as const;
+export type Confidence = (typeof Confidence)[number];
 
-export interface Edge { fn: string; primitive: string; category: Category; line: number }
+export interface Edge { fn: string; primitive: string; category: Category; confidence: Confidence; line: number }
+
+export interface EffectRule {
+  module: string;
+  imports?: ReadonlyArray<string>;
+  category: Category;
+}
 
 // How a name must be used to count: call `x()`, member `a.b`, any `root.*`,
 // argument-less `new X()`, or anything imported from a module.
@@ -30,23 +38,35 @@ const RULES: ReadonlyMap<string, Category> = new Map([
   ...rules("module", "process", "child_process", "os", "worker_threads", "readline"),
   ...rules("module", "timer", "timers", "timers/promises"),
   ...rules("module", "random", "crypto"),
-  ...rules("module", "network", "net", "http", "https", "dns", "tls", "undici"),
+  ...rules("module", "network", "net", "http", "https", "dns", "tls", "undici", "axios", "got", "ky", "node-fetch", "cross-fetch", "graphql-request", "superagent", "@apollo/client"),
+  ...rules("module", "storage", "@prisma/client", "pg", "postgres", "mysql2", "mysql", "mongodb", "mongoose", "ioredis", "redis", "better-sqlite3", "sqlite3", "@elastic/elasticsearch"),
   ...rules("construct", "network", "WebSocket", "XMLHttpRequest", "EventSource"),
 ]);
 
 type Imports = ReadonlyMap<string, Category>;
 
-const importedEffects = (file: ts.SourceFile): Imports => {
+const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
   const names = new Map<string, Category>();
   for (const s of file.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
     const clause = s.importClause;
-    const category = RULES.get(`module:${s.moduleSpecifier.text.replace(/^node:/, "")}`);
-    if (!category || !clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-    if (clause.name) names.set(clause.name.text, category);
-    const b = clause.namedBindings;
-    if (b && ts.isNamespaceImport(b)) names.set(b.name.text, category);
-    if (b && ts.isNamedImports(b)) b.elements.filter((e) => !e.isTypeOnly).forEach((e) => names.set(e.name.text, category));
+    if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+    const specifier = s.moduleSpecifier.text;
+    const custom = registry.find((rule) => rule.module === specifier);
+    const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ??
+      (specifier.startsWith("@aws-sdk/client-") || specifier.startsWith("@google-cloud/") ? "network" : undefined) ??
+      custom?.category;
+    if (!category) continue;
+    const allows = (name: string) => custom?.imports === undefined || custom.imports.includes(name);
+    if (clause.name && allows("default")) names.set(clause.name.text, category);
+    const bindings = clause.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings) && allows("*")) names.set(bindings.name.text, category);
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        const importedName = (element.propertyName ?? element.name).text;
+        if (!element.isTypeOnly && allows(importedName)) names.set(element.name.text, category);
+      }
+    }
   }
   return names;
 };
@@ -79,54 +99,57 @@ function* walk(node: ts.Node, file: ts.SourceFile, outer: ReadonlyArray<string> 
   for (const child of node.getChildren(file)) yield* walk(child, file, scope);
 }
 
-type Match = Pick<Edge, "primitive" | "category">;
+type Match = Pick<Edge, "primitive" | "category" | "confidence">;
 
-const match = (primitive: string, category: Category | undefined): Match | undefined =>
-  category && { primitive, category };
+const match = (primitive: string, category: Category | undefined, confidence: Confidence = "high"): Match | undefined =>
+  category && { primitive, category, confidence };
 
 const bindingHas = (binding: ts.BindingName, name: string): boolean => {
   if (ts.isIdentifier(binding)) return binding.text === name;
   return binding.elements.some((element) => ts.isBindingElement(element) && bindingHas(element.name, name));
 };
 
-// Conservative lexical shadow check for ambient APIs. Prefer an unknown edge to
-// falsely attributing a local function or parameter to a browser/Node global.
-const isShadowed = (name: string, node: ts.Node, file: ts.SourceFile): boolean => {
-  const topLevel = file.statements.some((statement) => {
-    if (ts.isImportDeclaration(statement)) {
-      const clause = statement.importClause;
-      if (!clause || clause.isTypeOnly) return false;
-      const bindings = clause.namedBindings;
-      return clause.name?.text === name ||
-        (!!bindings && ts.isNamespaceImport(bindings) && bindings.name.text === name) ||
-        (!!bindings && ts.isNamedImports(bindings) &&
-          bindings.elements.some((element) => !element.isTypeOnly && element.name.text === name));
-    }
-    if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement))
-      return statement.name?.text === name;
-    return ts.isVariableStatement(statement) &&
-      statement.declarationList.declarations.some((declaration) => bindingHas(declaration.name, name));
-  });
-  if (topLevel) return true;
+/** Find whether a lexical scope declares a value with this name. */
+const scopeDeclares = (scope: ts.Node, name: string): boolean => {
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    if (ts.isVariableDeclaration(node) && bindingHas(node.name, name)) return void (found = true);
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node)) &&
+      node.name?.text === name) return void (found = true);
+    if (node !== scope && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
+    // let/const do not bind outside their containing lexical block.
+    if (node !== scope && ts.isBlock(node) && !ts.isSourceFile(scope) && !ts.isFunctionLike(scope)) return;
+    ts.forEachChild(node, visit);
+  };
+  visit(scope);
+  return found;
+};
 
-  for (let current: ts.Node | undefined = node; current && current !== file; current = current.parent) {
-    if (!ts.isFunctionLike(current)) continue;
-    if (current.parameters.some((parameter) => bindingHas(parameter.name, name))) return true;
-    const body = (current as ts.Node & { body?: ts.Node }).body;
-    if (!body) continue;
-    let found = false;
-    const visit = (child: ts.Node) => {
-      if (found) return;
-      if (child !== body && (ts.isFunctionLike(child) || ts.isClassLike(child))) {
-        if ((ts.isFunctionDeclaration(child) || ts.isClassDeclaration(child)) && child.name?.text === name) found = true;
-        return;
-      }
-      if (ts.isVariableDeclaration(child) && bindingHas(child.name, name)) found = true;
-      if ((ts.isFunctionDeclaration(child) || ts.isClassDeclaration(child)) && child.name?.text === name) found = true;
-      ts.forEachChild(child, visit);
-    };
-    visit(body);
-    if (found) return true;
+interface BodyContainer { readonly body: ts.Node | undefined }
+
+const hasBody = (node: ts.Node): node is ts.Node & BodyContainer => "body" in node;
+
+// Match declarations against the actual lexical scope at the reference. A
+// sibling block or an unrelated nested function must not hide a platform API.
+const isShadowed = (name: string, node: ts.Node): boolean => {
+  for (let current: ts.Node | undefined = node; current; current = current.parent) {
+    if (ts.isParameter(current) || ts.isBindingElement(current) || ts.isCatchClause(current)) {
+      const binding = ts.isCatchClause(current) ? current.variableDeclaration?.name : current.name;
+      if (binding && bindingHas(binding, name)) return true;
+    }
+    if (ts.isFunctionLike(current)) {
+      if (current.parameters.some((parameter) => bindingHas(parameter.name, name)) ||
+        ((ts.isFunctionExpression(current) || ts.isClassExpression(current)) && current.name?.text === name)) return true;
+      if (hasBody(current) && current.body && scopeDeclares(current.body, name)) return true;
+    }
+    if (ts.isBlock(current) || ts.isCaseBlock(current) || ts.isSourceFile(current)) {
+      if (scopeDeclares(current, name)) return true;
+    }
+    if ((ts.isForStatement(current) || ts.isForInStatement(current) || ts.isForOfStatement(current)) &&
+      current.initializer !== undefined && ts.isVariableDeclarationList(current.initializer) &&
+      current.initializer.declarations.some((declaration) => bindingHas(declaration.name, name))) return true;
+    if (ts.isSourceFile(current)) break;
   }
   return false;
 };
@@ -146,19 +169,19 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match
     if (ts.isPropertyAccessExpression(node.parent)) return undefined;
     const raw = node.getText(file);
     const full = raw.replace(/^(?:globalThis|window)\./, "");
-    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node, file)) || (raw.startsWith("window.") && isShadowed("window", node, file))) return undefined;
+    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
     const root = full.split(".")[0]!;
     const importedCategory = imported.get(root);
-    if (!importedCategory && isShadowed(root, node, file)) return undefined;
+    if (!importedCategory && isShadowed(root, node)) return undefined;
     return match(full, propertyCategory(full, importedCategory));
   }
   if (ts.isCallExpression(node)) {
     const raw = node.expression.getText(file);
     const callee = raw.replace(/^(?:globalThis|window)\./, "");
-    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node, file)) || (raw.startsWith("window.") && isShadowed("window", node, file))) return undefined;
+    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
     const root = callee.split(".")[0]!;
     const importedCategory = imported.get(root);
-    if (!importedCategory && isShadowed(root, node, file)) return undefined;
+    if (importedCategory ? isShadowed(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
     const callCategory = RULES.get(`call:${callee}`);
     if (callCategory) return match(callee, callCategory);
     // Named imports are calls through identifiers; namespace member effects
@@ -167,8 +190,9 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match
   }
   if (ts.isNewExpression(node)) {
     const name = node.expression.getText(file);
-    if (isShadowed(name, node, file)) return undefined;
-    const category = RULES.get(`construct:${name}`);
+    const importedCategory = imported.get(name);
+    if (isShadowed(name, node)) return undefined;
+    const category = RULES.get(`construct:${name}`) ?? importedCategory;
     if (!category || (name === "Date" && node.arguments?.length)) return undefined;
     return match(`new ${name}()`, category);
   }
@@ -183,25 +207,67 @@ const referenced = (node: ts.Node): ReadonlyArray<ts.Expression> =>
     ? [node.expression, ...(node.arguments ?? []).filter(ts.isIdentifier)]
     : [];
 
+// If syntactic names collide, only a declaration that owns the candidate can
+// resolve it. This prevents parameters from reaching unrelated globals.
+const bindingOwner = (ref: ts.Expression, name: string, file: ts.SourceFile): string | undefined => {
+  const owner = (node: ts.Node) => {
+    const names: string[] = [];
+    for (let current: ts.Node | undefined = node; current; current = current.parent) {
+      const scope = scopeName(current, file);
+      if (scope !== undefined) names.unshift(scope);
+    }
+    return names.join(".");
+  };
+  for (let current: ts.Node | undefined = ref.parent; current; current = current.parent) {
+    if (ts.isVariableDeclaration(current) && bindingHas(current.name, name)) return owner(current.parent);
+    if (ts.isFunctionLike(current) && current.parameters.some((parameter) => bindingHas(parameter.name, name)))
+      return owner(current.parent);
+    if ((ts.isFunctionDeclaration(current) || ts.isClassDeclaration(current)) && current.name?.text === name)
+      return owner(current.parent);
+    if (ts.isCatchClause(current) && current.variableDeclaration?.name && bindingHas(current.variableDeclaration.name, name))
+      return owner(current.parent);
+    if (ts.isImportDeclaration(current)) {
+      const bindings = namedImports(file).find((item) => item.local === name);
+      if (bindings) return "";
+    }
+  }
+  return undefined;
+};
+
+const parameterShadows = (ref: ts.Expression, name: string): boolean => {
+  for (let node = ref.parent; node; node = node.parent) {
+    if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindingHas(parameter.name, name))) return true;
+  }
+  return false;
+};
+
 // Resolve a reference to a function defined in this file, or nothing.
 const resolveLocal = (
   ref: ts.Expression,
   scope: ReadonlyArray<string>,
   functions: ReadonlySet<string>,
   containers: ReadonlySet<string>,
+  file: ts.SourceFile,
 ): string | undefined => {
   if (ts.isIdentifier(ref)) {
+    if (parameterShadows(ref, ref.text)) return undefined;
+    const owner = bindingOwner(ref, ref.text, file);
+    const permits = (candidate: string) =>
+      owner === undefined || owner === "" || candidate === owner || candidate.startsWith(`${owner}.`);
+    if (!permits(ref.text)) return undefined;
     // Innermost first. Class and object members are not in lexical scope.
     for (let depth = scope.length; depth >= 0; depth--) {
       const prefix = scope.slice(0, depth);
       if (containers.has(prefix.join("."))) continue;
       const name = [...prefix, ref.text].join(".");
-      if (functions.has(name)) return name;
-      if (containers.has(name) && functions.has(`${name}.constructor`)) return `${name}.constructor`;
+      if (functions.has(name) && permits(name)) return name;
+      if (containers.has(name) && functions.has(`${name}.constructor`) && permits(`${name}.constructor`)) return `${name}.constructor`;
     }
     return undefined;
   }
   if (!ts.isPropertyAccessExpression(ref)) return undefined;
+  const root = rootName(ref.expression);
+  if (root && parameterShadows(ref, root)) return undefined;
   const member = ref.name.text;
   if (ref.expression.kind === ts.SyntaxKind.ThisKeyword) {
     const depth = scope.findLastIndex((_, i) => containers.has(scope.slice(0, i + 1).join(".")));
@@ -217,7 +283,7 @@ export interface Facts {
   edges: ReadonlyArray<Edge>;
   calls: ReadonlyArray<Call>;
   // Calls to imported names, resolved once the other files are known.
-  pending: ReadonlyArray<{ from: string; local: string; line: number }>;
+  pending: ReadonlyArray<{ from: string; local: string; line: number; construction?: boolean }>;
   imports: ReadonlyArray<Import>;
   exports: ReadonlyArray<Export>;
 }
@@ -230,9 +296,9 @@ export const edgesOf = ({ edges, calls, pending }: Facts): Edge[] => {
 
 export const findEdges = (path: string, source: string): Edge[] => edgesOf(analyze(path, source));
 
-export const analyze = (path: string, source: string): Facts => {
+export const analyze = (path: string, source: string, registry: ReadonlyArray<EffectRule> = []): Facts => {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const imported = importedEffects(file);
+  const imported = importedEffects(file, registry);
   const effect = effectImports(file);
   const visits = Array.from(walk(file, file));
   const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
@@ -251,17 +317,20 @@ export const analyze = (path: string, source: string): Facts => {
   });
   const calls: Call[] = visits.flatMap(({ node, scope }) =>
     referenced(node).flatMap((ref) => {
-      const to = resolveLocal(ref, scope, functions, containers);
+      const to = resolveLocal(ref, scope, functions, containers, file);
       return to ? [{ from: qualified(scope), to, line: lineOf(node) }] : [];
     }),
   );
   // Effect modules and the Effect library are already accounted for.
   const imports = namedImports(file).filter((i) => !imported.has(i.local) && !effect.has(i.local));
   const locals = new Set(imports.map((i) => i.local));
-  const isImported = (ref: ts.Expression): ref is ts.Identifier =>
-    ts.isIdentifier(ref) && locals.has(ref.text) && !resolveLocal(ref, [], functions, containers);
+  const isImported = (scope: ReadonlyArray<string>) => (ref: ts.Expression): ref is ts.Identifier =>
+    ts.isIdentifier(ref) && locals.has(ref.text) && !resolveLocal(ref, scope, functions, containers, file);
   const pending = visits.flatMap(({ node, scope }) =>
-    referenced(node).filter(isImported).map((ref) => ({ from: qualified(scope), local: ref.text, line: lineOf(node) })),
+    referenced(node).filter(isImported(scope)).map((ref) => ({
+      from: qualified(scope), local: ref.text, line: lineOf(node),
+      construction: ts.isNewExpression(node),
+    })),
   );
 
   // Calls we cannot account for. Recorded so "no edges" means something.
@@ -271,19 +340,22 @@ export const analyze = (path: string, source: string): Facts => {
     const known =
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
       matchNode(node, file, imported) || matchNode(callee, file, imported) ||
-      resolveLocal(callee, scope, functions, containers) || isImported(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
+      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const primitive = `${callee.getText(file).replace(/\s+/g, "").slice(0, 40)}()`;
-    return [{ fn: qualified(scope), primitive, category: "unknown", line: lineOf(node) }];
+    return [{ fn: qualified(scope), primitive, category: "unknown", confidence: "low", line: lineOf(node) }];
   });
   return { edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) };
 };
 
-// Keyed on function + primitive, so moving lines around is not a regression.
-export const newEdges = (before: ReadonlyArray<Edge>, after: ReadonlyArray<Edge>): Edge[] => {
-  const seen = new Set(before.map((e) => `${e.fn}|${e.primitive}`));
-  return after.filter((e) => !seen.has(`${e.fn}|${e.primitive}`));
-};
+// Confidence and category matter: resolution improvements are new findings.
+export const newEdges = (before: ReadonlyArray<Edge>, after: ReadonlyArray<Edge>): Edge[] =>
+  after.filter((edge) =>
+    !before.some((previous) =>
+      previous.fn === edge.fn && previous.primitive === edge.primitive &&
+      previous.category === edge.category && previous.confidence === edge.confidence
+    )
+  );
 
 export const report = (path: string, edges: ReadonlyArray<Edge>): string =>
-  edges.map((e) => `${path}:${e.line} ${e.fn} -> ${e.primitive} [${e.category}]`).join("\n");
+  edges.map((e) => `${path}:${e.line} ${e.fn} -> ${e.primitive} [${e.category}/${e.confidence}]`).join("\n");

@@ -14,10 +14,15 @@ export const taint = (direct: ReadonlyArray<Edge>, calls: ReadonlyArray<Call>): 
   while (changed) {
     changed = false;
     for (const { from, to, line } of calls) {
-      for (const category of of(to)) {
+      const targetCategories = of(to);
+      for (const category of targetCategories) {
         if (of(from).has(category)) continue;
+        // Unresolved calls are not concrete effects. Duplicate unknown edges
+        // may be masked, but they must never block known effect propagation.
+        const masked = category === "unknown" && targetCategories.size > 1;
+        if (masked) continue;
         of(from).add(category);
-        inherited.push({ fn: from, primitive: `${to}()`, category, line });
+        inherited.push({ fn: from, primitive: `${to}()`, category, confidence: category === "unknown" ? "low" : "medium", line });
         changed = true;
       }
     }

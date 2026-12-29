@@ -24,8 +24,8 @@ const readPackage = (manifest: string) =>
     Effect.flatMap((fs) => fs.readFileString(manifest)),
     Effect.flatMap((json) => Schema.decodeUnknownEffect(Manifest)(json)),
     Effect.map((found): Package[] => [{ ...found, manifest }]),
-    Effect.tapError((error) => Effect.sync(() =>
-      console.warn(`[pi-edges] ignoring invalid package manifest ${manifest}: ${String(error)}`),
+    Effect.tapError((error) => Effect.logWarning(
+      `[pi-edges] ignoring invalid package manifest ${manifest}: ${String(error)}`,
     )),
     Effect.orElseSucceed((): Package[] => []),
   );
@@ -87,3 +87,39 @@ export const loadProject = <E, R>(cwd: string, factsIn: (cwd: string, file: stri
     const snapshot: Snapshot = { files: new Map(loaded.flat()), packages: packages.flat() };
     return snapshot;
   });
+
+const FULL_REFRESH_FILENAMES = new Set(["package.json", "tsconfig.json", "pnpm-workspace.yaml", ".gitignore"]);
+
+const requiresFullRefresh = (files: ReadonlyArray<string>) =>
+  files.some((file) => file === ".pi/edges.json" || FULL_REFRESH_FILENAMES.has(file.split("/").at(-1) ?? ""));
+
+// Update a known set of source files without re-enumerating the whole project.
+// Changes to ignore rules, manifests, compiler config, or the effect registry require a full refresh.
+export const refreshProject = <E, R>(
+  cwd: string,
+  previous: Snapshot,
+  changedFiles: ReadonlyArray<string>,
+  factsIn: (cwd: string, file: string) => Effect.Effect<Facts, E, R>,
+) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const normalized = changedFiles.map((file) => path.relative(cwd, path.resolve(cwd, file)).replace(/\\/g, "/"));
+    if (requiresFullRefresh(normalized)) return yield* loadProject(cwd, factsIn);
+
+    const files = new Map(previous.files);
+    for (const relative of normalized) {
+      if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative) || !isSource(relative)) continue;
+      const absolute = path.resolve(cwd, relative);
+      if (!(yield* fs.exists(absolute))) {
+        files.delete(absolute);
+        continue;
+      }
+      if (!files.has(absolute)) return yield* loadProject(cwd, factsIn);
+      const facts = yield* factsIn(cwd, absolute).pipe(Effect.option);
+      if (facts._tag === "Some") files.set(absolute, facts.value);
+      else files.delete(absolute);
+    }
+    return { files, packages: previous.packages } satisfies Snapshot;
+  });
+

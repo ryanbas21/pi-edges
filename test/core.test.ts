@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { findEdges, newEdges } from "../src/core.js";
+import { analyze, edgesOf, findEdges, newEdges } from "../src/core.js";
 
 const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${e.primitive}`);
 
@@ -14,6 +14,24 @@ test("attributes effects, including callbacks, to the named function", () => {
 test("tracks imported node modules but not type imports", () => {
   expect(names('import { readFileSync as r } from "node:fs"; const load = () => r("x");')).toEqual(["load:r"]);
   expect(names('import type { Stats } from "fs"; const f = (s: Stats) => s.size;')).toEqual([]);
+});
+
+test("propagates concrete categories when an intermediate call is also unresolved", () => {
+  const source = "const save = () => fetch('/x'); const run = () => { mystery(); save(); }; const parent = () => run();";
+  const found = findEdges("a.ts", source);
+  const inherited = found.filter((edge) => edge.fn === "parent");
+  expect(inherited.map((edge) => edge.category)).toEqual(["network"]);
+});
+
+test("keeps concrete propagation when unresolved calls come from an object binding", () => {
+  const source = "const api = { read: () => fetch('/x'), unknown: () => mystery() }; const parent = () => { api.unknown(); api.read(); };";
+  expect(findEdges("a.ts", source).filter((edge) => edge.fn === "parent").map((edge) => edge.category)).toEqual(["unknown", "network"]);
+});
+
+test("reports a concrete category newly added to an unresolved call", () => {
+  const before = findEdges("a.ts", "const run = () => load(); const load = () => mystery();");
+  const after = findEdges("a.ts", "const run = () => load(); const load = () => { mystery(); fetch('/x'); };");
+  expect(newEdges(before, after).map((edge) => [edge.fn, edge.category])).toEqual([["load", "network"], ["run", "network"]]);
 });
 
 test("moving lines is not a regression", () => {
@@ -38,6 +56,16 @@ test("qualifies object methods and nested functions", () => {
 test("categorizes each kind of rule", () => {
   const src = 'import { get } from "node:https"; function f() { get("u"); new Date(); console.log(process.env); }';
   expect(findEdges("a.ts", src).map((e) => e.category)).toEqual(["network", "clock", "console", "process"]);
+});
+
+test("does not resolve a member call on a shadowing parameter to a local object", () => {
+  const found = findEdges("a.ts", "const api = { read: () => fetch('/x') }; const run = (api: { read: () => void }) => api.read();");
+  expect(found.filter((edge) => edge.fn === "run").map((edge) => edge.category)).toEqual(["unknown"]);
+});
+
+test("does not resolve a shadowed name to an outer effectful function", () => {
+  const found = findEdges("a.ts", "const helper = () => fetch('/x'); const run = (helper: () => void) => helper();");
+  expect(found.map((edge) => [edge.fn, edge.category])).toEqual([["helper", "network"], ["run", "unknown"]]);
 });
 
 test("propagates effects up through local calls, including cycles", () => {
@@ -72,6 +100,11 @@ test("names Effect generators and trusts effect combinators", () => {
   expect(names(src)).toEqual(["load:fetch"]);
 });
 
+test("does not classify block-scoped shadowed names outside their block", () => {
+  const source = "const run = () => { { const fetch = () => 1; fetch(); } fetch('/x'); };";
+  expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network"]);
+});
+
 test("does not classify shadowed ambient names as platform effects", () => {
   expect(names("function fetch() { console.log('local'); } const run = () => fetch();")).toEqual([
     "fetch:console.log",
@@ -103,4 +136,28 @@ test("recognizes browser globals and network constructors", () => {
 test("does not treat a shadowed window object as the browser global", () => {
   const found = findEdges("a.ts", "const run = (window: { fetch: () => void }) => window.fetch();");
   expect(found.map((edge) => edge.category)).toEqual(["unknown"]);
+});
+
+test("classifies custom module imports with aliases from the project registry", () => {
+  const source = 'import { PrismaClient as Client, createClient as makeClient, unrelated } from "@acme/db"; const run = () => { new Client(); makeClient(); unrelated(); };';
+  const registry = [{ module: "@acme/db", imports: ["PrismaClient", "createClient"], category: "storage" as const }];
+  const found = edgesOf(analyze("a.ts", source, registry));
+  expect(found.map((edge) => edge.category)).toEqual(["storage", "storage", "unknown"]);
+});
+
+test("labels direct, propagated and unresolved effects by confidence", () => {
+  const found = findEdges("a.ts", "const run = () => load(); const load = () => fetch('/x'); const unknown = () => mystery();");
+  expect(found.find((edge) => edge.fn === "load")?.confidence).toBe("high");
+  expect(found.find((edge) => edge.fn === "run")?.confidence).toBe("medium");
+  expect(found.find((edge) => edge.fn === "unknown")?.confidence).toBe("low");
+});
+
+test("recognizes common HTTP and database client packages", () => {
+  const source = 'import axios from "axios"; import { PrismaClient } from "@prisma/client"; const run = () => { axios.get("/users"); new PrismaClient(); };';
+  expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network", "storage"]);
+});
+
+test("recognizes AWS SDK client package subpaths", () => {
+  const source = 'import { S3Client } from "@aws-sdk/client-s3"; const run = () => new S3Client({});';
+  expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network"]);
 });

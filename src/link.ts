@@ -26,15 +26,16 @@ const findExport = (
 ): { file: string; fn: string } | undefined => {
   if (seen.has(`${file}#${name}`)) return undefined;
   seen.add(`${file}#${name}`);
-  const exports = project.get(file)!.exports;
+  const exports = project.get(file)?.exports ?? [];
   const follow = (specifier: string, next: string) => {
     const target = resolve(file, specifier);
     return target ? findExport(project, resolve, target, next, seen) : undefined;
   };
   const own = exports.find((e) => e.name === name);
   if (own) return own.specifier === undefined ? { file, fn: own.fn } : follow(own.specifier, own.fn);
-  for (const star of exports.filter((e) => e.name === "*")) {
-    const found = follow(star.specifier!, name);
+  for (const star of exports) {
+    if (star.name !== "*" || !star.specifier) continue;
+    const found = follow(star.specifier, name);
     if (found) return found;
   }
   return undefined;
@@ -53,35 +54,59 @@ const resolveModule = (project: Project, packages: ReadonlyArray<Package>, join:
 };
 
 export const unresolved = (from: string, name: string, line: number): Edge => ({
-  fn: from, primitive: `${name}()`, category: "unknown", line,
+  fn: from, primitive: `${name}()`, category: "unknown", confidence: "low", line,
 });
+
+export interface LinkedProject {
+  edges: ReadonlyMap<string, ReadonlyArray<Edge>>;
+  calls: ReadonlyArray<Call>;
+}
+
+export const linkDetailed = (
+  project: Project,
+  join: Join,
+  packages: ReadonlyArray<Package> = [],
+): LinkedProject => {
+  const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
+  const id = (file: string, fn: string) => `${file}#${fn}`;
+  const edges: Edge[] = [];
+  const calls: Call[] = [];
+  const knownFunctions = (file: string) => {
+    const names = new Set((project.get(file)?.calls ?? []).map((call) => call.to));
+    for (const edge of project.get(file)?.edges ?? []) names.add(edge.fn);
+    return names;
+  };
+  for (const [file, facts] of project) {
+    edges.push(...facts.edges.map((e) => ({ ...e, fn: id(file, e.fn) })));
+    calls.push(...facts.calls.map((c) => ({ from: id(file, c.from), to: id(file, c.to), line: c.line })));
+    for (const { from, local, line, construction } of facts.pending) {
+      const specifier = facts.imports.find((i) => i.local === local)?.specifier;
+      const target = specifier ? resolve(file, specifier) : undefined;
+      const importedName = facts.imports.find((i) => i.local === local)?.name;
+      const found = target && importedName ? findExport(project, resolve, target, importedName) : undefined;
+      if (found) {
+        const fn = construction && !found.fn.endsWith(".constructor") ? `${found.fn}.constructor` : found.fn;
+        if (!construction || knownFunctions(found.file).has(fn))
+          calls.push({ from: id(file, from), to: id(found.file, fn), line });
+      } else edges.push(unresolved(id(file, from), local, line));
+    }
+  }
+  const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
+  for (const edge of [...edges, ...taint(edges, calls)]) {
+    const separator = edge.fn.indexOf("#");
+    const file = separator >= 0 ? edge.fn.slice(0, separator) : edge.fn;
+    const fn = separator >= 0 ? edge.fn.slice(separator + 1) : edge.fn;
+    // Show a callee from the same file by name, from another file as path#name.
+    const primitive = edge.primitive.replace(`${file}#`, "");
+    const found = result.get(file) ?? [];
+    found.push({ ...edge, fn, primitive });
+    result.set(file, found);
+  }
+  return { edges: result, calls };
+};
 
 export const link = (
   project: Project,
   join: Join,
   packages: ReadonlyArray<Package> = [],
-): ReadonlyMap<string, ReadonlyArray<Edge>> => {
-  const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
-  const id = (file: string, fn: string) => `${file}#${fn}`;
-  const edges: Edge[] = [];
-  const calls: Call[] = [];
-  for (const [file, facts] of project) {
-    edges.push(...facts.edges.map((e) => ({ ...e, fn: id(file, e.fn) })));
-    calls.push(...facts.calls.map((c) => ({ from: id(file, c.from), to: id(file, c.to), line: c.line })));
-    for (const { from, local, line } of facts.pending) {
-      const imported = facts.imports.find((i) => i.local === local)!;
-      const target = resolve(file, imported.specifier);
-      const found = target && findExport(project, resolve, target, imported.name);
-      if (found) calls.push({ from: id(file, from), to: id(found.file, found.fn), line });
-      else edges.push(unresolved(id(file, from), local, line));
-    }
-  }
-  const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
-  for (const edge of [...edges, ...taint(edges, calls)]) {
-    const [file, fn] = edge.fn.split("#") as [string, string];
-    // Show a callee from the same file by name, from another file as path#name.
-    const primitive = edge.primitive.replace(`${file}#`, "");
-    result.get(file)!.push({ ...edge, fn, primitive });
-  }
-  return result;
-};
+): ReadonlyMap<string, ReadonlyArray<Edge>> => linkDetailed(project, join, packages).edges;

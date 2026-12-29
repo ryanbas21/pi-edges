@@ -20,6 +20,26 @@ pnpm build
 pi -e ./src/index.ts
 ```
 
+## Standalone CLI and CI
+
+The npm package also provides a `pi-edges` executable, implemented with Effect v4's typed CLI API from `effect/cli`, so projects can inspect effects and enforce boundary policies without starting Pi:
+
+```bash
+# Analyze selected files (or the whole indexed project)
+pi-edges analyze src/domain/user.ts src/services/user.ts
+
+# Check configured boundaries; exits 1 when new violations are found
+pi-edges check
+
+# Explicitly accept the current unsuppressed findings as the baseline
+pi-edges baseline
+
+# Export a Mermaid architecture diagram
+pi-edges graph > architecture.mmd
+```
+
+Use `pi-edges check` in CI to prevent new boundary violations while allowing existing baseline findings and reasoned suppressions to remain visible.
+
 ## What it detects
 
 The analyzer currently recognizes these effect categories:
@@ -49,18 +69,100 @@ The `find_edges` tool is available to the agent. Pass the source paths to inspec
 
 The extension also compares project snapshots around likely file mutations. If a change introduces a newly detected effect, it appends an advisory to the tool result, suggesting that the effect be moved to an outer layer and passed in.
 
-The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console.
+The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console. Built-in single-file edits refresh only the changed source file; shell/patch operations and project manifest/config changes trigger a full re-index.
 
 ## Interactive commands
 
-Use `/edges` inside Pi:
+Use `/edges` inside Pi. Results appear in a persistent widget above the editor, so overview and file reports stay visible while you work:
 
 - `/edges` or `/edges overview` — summarize indexed files, effect categories and unresolved calls.
 - `/edges report` — list files that contain effects or unresolved calls.
 - `/edges file src/path.ts` — show the effect edges for one source file.
 - `/edges refresh` — rebuild the project snapshot after external changes.
+- `/edges check` — evaluate configured architecture boundary rules, showing new, known-baseline, and suppressed findings.
+- `/edges baseline` — accept the current unsuppressed boundary findings as the project's baseline.
+- `/edges clear` — clear the persistent effect-map widget.
 
-The `find_edges` tool remains available to the agent for targeted, model-driven inspection.
+The `export_graph` tool returns a Mermaid flowchart of resolved call relationships and terminal effect edges. The CLI's `graph` command writes the same diagram to stdout, so it can be saved as a `.mmd` file and rendered by Mermaid-compatible tools.
+
+The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
+
+## Built-in library adapters
+
+Built-in import rules cover common I/O clients without project configuration:
+
+| Category | Packages |
+| --- | --- |
+| `network` | Axios, Got, Ky, node-fetch, cross-fetch, GraphQL Request, SuperAgent, Apollo Client, AWS SDK clients, Google Cloud clients |
+| `storage` | Prisma Client, PostgreSQL drivers, MySQL drivers, MongoDB/Mongoose, Redis clients, SQLite drivers, Elasticsearch |
+
+These are module-level heuristics: imported values from these packages are treated as effects. If a package exposes pure helpers alongside I/O clients, use a project-specific rule with an explicit `imports` allowlist or avoid broad custom rules.
+
+## Custom effect registry
+
+Projects can add library-specific effect rules in `.pi/edges.json`. This lets pi-edges recognize effects from application infrastructure and third-party packages without changing the extension source.
+
+```json
+{
+  "effects": [
+    {
+      "module": "@prisma/client",
+      "imports": ["PrismaClient"],
+      "category": "storage"
+    },
+    {
+      "module": "@aws-sdk/client-s3",
+      "category": "network"
+    },
+    {
+      "module": "my-app/infrastructure",
+      "imports": ["EventBus"],
+      "category": "storage"
+    }
+  ]
+}
+```
+
+Each rule matches an exact module specifier. Omit `imports` to classify all value imports from that module; otherwise list the original exported names (before local aliases). Use `*` to classify a namespace import. Registry changes invalidate cached file facts automatically. Valid categories are `network`, `fs`, `process`, `clock`, `random`, `timer`, `storage`, `dom`, and `console`.
+
+## Boundary policies
+
+Add optional `boundaries` alongside `effects` in `.pi/edges.json` to express architectural rules:
+
+```json
+{
+  "boundaries": [
+    {
+      "name": "domain-no-io",
+      "include": ["src/domain/**"],
+      "forbid": ["network", "fs", "process", "storage"],
+      "severity": "warning",
+      "message": "Domain logic should receive capabilities from outer layers."
+    }
+  ],
+  "suppressions": [
+    {
+      "rule": "domain-no-io",
+      "file": "src/domain/legacy-user.ts",
+      "fn": "loadLegacy",
+      "primitive": "fetch",
+      "reason": "Temporary exception while migrating the legacy adapter."
+    }
+  ]
+}
+```
+
+Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Optional suppressions match exact rule/function/primitive/category values and a globbed file path; each requires a reason. Suppressed findings remain visible in reports and structured output, rather than disappearing silently. Use `/edges baseline` to save the current unsuppressed findings to `.pi/edges-baseline.json`; subsequent checks distinguish new findings from known baseline findings. The baseline is an explicit snapshot and is never updated automatically. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
+
+## Confidence labels
+
+Each detected edge carries a confidence label:
+
+- `high` — a directly recognized built-in or configured effect primitive/import.
+- `medium` — an effect propagated through a statically resolved local or cross-file call.
+- `low` — an unresolved call represented as `unknown`.
+
+These labels describe confidence in the analyzer's classification path, not runtime certainty or a proof of purity. They are included in `find_edges`, `trace_effect`, `impact_analysis`, and boundary violation details.
 
 ## What the analysis means
 
@@ -83,7 +185,7 @@ pnpm test
 npm pack --dry-run
 ```
 
-CI checks type safety, the production build, the packaged Pi extension entrypoint and the test suite.
+CI checks type safety, the production build, the packaged Pi extension entrypoint, the compiled extension smoke test, the CLI help/analyze/check commands and the test suite.
 
 ## Design goal
 

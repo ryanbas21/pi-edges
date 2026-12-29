@@ -47,6 +47,22 @@ test.each([
   expect(graph.get("/packages/app/app.ts")![0]).toMatchObject({ fn: "main", category: "network" });
 });
 
+test("resolves an imported class constructor", () => {
+  const client = {
+    name: "@scope/client",
+    manifest: "/node_modules/@scope/client/package.json",
+    main: "index.js",
+  };
+  const root = {
+    "/a.ts": "import { Client } from '@scope/client'; export const run = () => new Client();",
+    "/node_modules/@scope/client/index.js": "export class Client { constructor() { fetch('/ws'); } }",
+  };
+  const project = new Map(Object.entries(root).map(([path, text]) => [path, analyze(path, text)] as const));
+  const graph = link(project, (from, specifier) => posix.join(posix.dirname(from), specifier), [client]);
+  expect(graph.get("/a.ts")?.filter((edge) => edge.fn === "run").map((edge) => [edge.primitive, edge.category]))
+    .toEqual([["/node_modules/@scope/client/index.js#Client.constructor()", "network"]]);
+});
+
 test("an imported effect module is not also unknown", () => {
   const facts = analyze("/a.ts", "import { readFile } from 'node:fs'; export const f = () => readFile('x');");
   expect(facts.pending).toEqual([]);

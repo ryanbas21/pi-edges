@@ -3,14 +3,23 @@ import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, Category } from "./core.js";
+import { analyze, Category, Confidence } from "./core.js";
+import { readProjectConfig } from "./config.js";
+
+const Registry = Schema.fromJsonString(Schema.Struct({
+  effects: Schema.Array(Schema.Struct({
+    module: Schema.String,
+    imports: Schema.optionalKey(Schema.Array(Schema.String)),
+    category: Schema.Literals(Category),
+  })),
+}));
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
     key: Schema.String,
     facts: Schema.Struct({
       edges: Schema.Array(
-        Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), line: Schema.Number }),
+        Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), confidence: Schema.Literals(Confidence), line: Schema.Number }),
       ),
       calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
       pending: Schema.Array(Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number })),
@@ -31,8 +40,16 @@ const sha256 = Effect.fn("sha256")(function*(text: string) {
 const analyzerVersion = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const sources = yield* Effect.forEach(["core.ts", "graph.ts", "pure.ts", "modules.ts", "cache.ts"], (name) =>
-    path.fromFileUrl(new URL(name, import.meta.url)).pipe(Effect.flatMap((file) => fs.readFileString(file))),
+  const sources = yield* Effect.forEach(["core", "graph", "pure", "modules", "cache", "config"], (name) =>
+    Effect.gen(function*() {
+      // Development loads the .ts sources; npm packages load the compiled .js
+      // files. Resolve whichever representation sits beside this module.
+      const tsFile = yield* path.fromFileUrl(new URL(`${name}.ts`, import.meta.url));
+      const jsFile = yield* path.fromFileUrl(new URL(`${name}.js`, import.meta.url));
+      return yield* fs.exists(tsFile).pipe(
+        Effect.flatMap((exists) => fs.readFileString(exists ? tsFile : jsFile)),
+      );
+    }),
   );
   return yield* sha256(ts.version + sources.join("\0"));
 });
@@ -47,7 +64,10 @@ export const makeCache = Effect.gen(function*() {
     const path = yield* Path.Path;
     const absolute = path.resolve(cwd, file);
     const source = yield* fs.readFileString(absolute);
-    const key = `${yield* version}:${yield* sha256(source)}`;
+    const projectConfig = yield* readProjectConfig(cwd);
+    const registryHash = yield* sha256(projectConfig.raw);
+    const registry = projectConfig.effects;
+    const key = `${yield* version}:${registryHash}:${yield* sha256(source)}`;
 
     const hot = MutableHashMap.get(memory, absolute);
     if (Option.isSome(hot) && hot.value.key === key) return hot.value.facts;
@@ -61,18 +81,20 @@ export const makeCache = Effect.gen(function*() {
       );
 
     const stored = yield* onDisk((store) => store.get(id)).pipe(
-      Effect.flatMap((json) => Schema.decodeUnknownEffect(Entry)(json)),
+      Effect.flatMap((stored) =>
+        stored === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored),
+      ),
       Effect.tapError((error) => Effect.sync(() =>
         console.warn(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`),
       )),
       Effect.option,
     );
-    if (Option.isSome(stored) && stored.value.key === key) {
+    if (Option.isSome(stored) && stored.value !== null && stored.value.key === key) {
       MutableHashMap.set(memory, absolute, stored.value);
       return stored.value.facts;
     }
 
-    const entry: typeof Entry.Type = { key, facts: analyze(absolute, source) };
+    const entry: typeof Entry.Type = { key, facts: analyze(absolute, source, registry) };
     MutableHashMap.set(memory, absolute, entry);
     yield* onDisk((store) =>
       store.set(".gitignore", "*\n").pipe(
