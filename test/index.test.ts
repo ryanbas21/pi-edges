@@ -16,10 +16,16 @@ test("shell warns on a new effect and serves find_edges", async () => {
   const result = await tool.execute("2", { paths: ["src/core.ts", "nope.ts"] }, undefined, undefined, { cwd });
   expect(result.content[0].text).toContain("nope.ts: could not read");
   expect(tool.parameters.properties.paths.type).toBe("array");
-  const notifications: string[] = [];
-  await commands.edges.handler("overview", { cwd, hasUI: true, ui: { notify: (message: string) => notifications.push(message) } });
-  expect(notifications[0]).toContain("pi-edges project overview");
-  expect(notifications[0]).toContain("Source files:");
+  const widgets: Array<ReadonlyArray<string> | undefined> = [];
+  await commands.edges.handler("overview", { cwd, hasUI: true, ui: {
+    setWidget: (_key: string, lines: ReadonlyArray<string> | undefined) => widgets.push(lines),
+  } });
+  expect(widgets[0]?.join(" ")).toContain("pi-edges project overview");
+  expect(widgets[0]?.join(" ")).toContain("Source files:");
+  await commands.edges.handler("clear", { cwd, hasUI: true, ui: {
+    setWidget: (_key: string, lines: ReadonlyArray<string> | undefined) => widgets.push(lines),
+  } });
+  expect(widgets[1]).toBeUndefined();
   await handlers.session_shutdown();
 });
 
@@ -90,12 +96,14 @@ test("edges command supports file lookup and refresh", async () => {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/service.ts`, "export const load = () => fetch('/api');");
-    const notifications: string[] = [];
-    const ctx = { cwd, hasUI: true, ui: { notify: (message: string) => notifications.push(message) } };
+    const widgets: Array<ReadonlyArray<string> | undefined> = [];
+    const ctx = { cwd, hasUI: true, ui: {
+      setWidget: (_key: string, lines: ReadonlyArray<string> | undefined) => widgets.push(lines),
+      } };
     yield* Effect.promise(() => commands.edges.handler("file service.ts", ctx));
-    expect(notifications[0]).toContain("service.ts:1 load -> fetch [network/high]");
+    expect(widgets[0]?.join(" ")).toContain("service.ts:1 load -> fetch [network/high]");
     yield* Effect.promise(() => commands.edges.handler("refresh", ctx));
-    expect(notifications[1]).toContain("Indexed 1 source files");
+    expect(widgets[1]?.join(" ")).toContain("Indexed 1 source files");
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
   await handlers.session_shutdown();

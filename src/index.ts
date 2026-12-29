@@ -158,9 +158,14 @@ export default function(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("edges", {
-    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|check|baseline|file <path>]",
+    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|check|baseline|file <path>|clear]",
     handler: async (args, ctx) => {
       const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
+      if (action === "clear") {
+        if (ctx.hasUI) ctx.ui.setWidget("pi-edges", undefined);
+        else console.log("No pi-edges widget is active.");
+        return;
+      }
       const output = await runtime.runPromise(
         Effect.gen(function*() {
           const path = yield* Path.Path;
@@ -208,7 +213,7 @@ export default function(pi: ExtensionAPI) {
           }
 
           if (action !== "overview" && action !== "report") {
-            return "Usage: /edges [overview|report|refresh|check|baseline|file <path>]";
+            return "Usage: /edges [overview|report|refresh|check|baseline|file <path>|clear]";
           }
 
           const files = [...graph.entries()].flatMap(([file, edges]) =>
@@ -240,8 +245,9 @@ export default function(pi: ExtensionAPI) {
           return lines.join("\n");
         }).pipe(Effect.tapError((error) => logFailure("/edges command", error))),
       ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
-      if (ctx.hasUI) ctx.ui.notify(output, "info");
-      else console.log(output);
+      if (ctx.hasUI) {
+        ctx.ui.setWidget("pi-edges", output.split("\n"), { placement: "aboveEditor" });
+      } else console.log(output);
     },
   });
 
