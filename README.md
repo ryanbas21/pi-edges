@@ -51,6 +51,17 @@ The extension also compares project snapshots around likely file mutations. If a
 
 The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console.
 
+## Interactive commands
+
+Use `/edges` inside Pi:
+
+- `/edges` or `/edges overview` — summarize indexed files, effect categories and unresolved calls.
+- `/edges report` — list files that contain effects or unresolved calls.
+- `/edges file src/path.ts` — show the effect edges for one source file.
+- `/edges refresh` — rebuild the project snapshot after external changes.
+
+The `find_edges` tool remains available to the agent for targeted, model-driven inspection.
+
 ## What the analysis means
 
 This is a **static, syntactic architecture aid**, not a proof of purity or a security boundary.
