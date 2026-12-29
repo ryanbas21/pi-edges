@@ -1,4 +1,4 @@
-import type { Category, Edge } from "./core.js";
+import type { Category, Confidence, Edge } from "./core.js";
 
 export interface TraceStep {
   file: string;
@@ -9,7 +9,7 @@ export interface TraceStep {
 export interface EffectTrace {
   category: Category;
   steps: ReadonlyArray<TraceStep>;
-  effect: { primitive: string; line: number };
+  effect: { primitive: string; confidence: Confidence; line: number };
 }
 
 type Graph = ReadonlyMap<string, ReadonlyArray<Edge>>;
@@ -63,7 +63,7 @@ export const traceEffects = (
       return [{
         category,
         steps: [{ file: currentFile, fn: currentFn, line: edge.line }],
-        effect: { primitive: edge.primitive, line: edge.line },
+        effect: { primitive: edge.primitive, confidence: edge.confidence, line: edge.line },
       }];
     });
   };

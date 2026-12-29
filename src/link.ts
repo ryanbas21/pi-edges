@@ -53,7 +53,7 @@ const resolveModule = (project: Project, packages: ReadonlyArray<Package>, join:
 };
 
 export const unresolved = (from: string, name: string, line: number): Edge => ({
-  fn: from, primitive: `${name}()`, category: "unknown", line,
+  fn: from, primitive: `${name}()`, category: "unknown", confidence: "low", line,
 });
 
 export interface LinkedProject {

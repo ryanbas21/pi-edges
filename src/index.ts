@@ -284,7 +284,7 @@ export default function(pi: ExtensionAPI) {
         const result = impactAnalysis(linked, path.resolve(ctx.cwd, file), fn);
         const target = `${path.relative(ctx.cwd, result.target.file)}#${result.target.fn}`;
         const effects = result.effects.length
-          ? result.effects.map((edge) => `  ${edge.primitive} [${edge.category}] line ${edge.line}`)
+          ? result.effects.map((edge) => `  ${edge.primitive} [${edge.category}/${edge.confidence}] line ${edge.line}`)
           : ["  none detected"];
         const callers = result.callers.length
           ? result.callers.map((caller) =>
@@ -331,7 +331,7 @@ export default function(pi: ExtensionAPI) {
         const formatPath = (step: { file: string; fn: string; line: number }) =>
           `${path.relative(ctx.cwd, step.file)}#${step.fn}:${step.line}`;
         const lines = traces.map((trace) =>
-          `[${trace.category}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line}`,
+          `[${trace.category}/${trace.effect.confidence}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line} (${trace.effect.confidence} confidence)`,
         );
         return {
           content: [{ type: "text" as const, text: lines.join("\\n") }],

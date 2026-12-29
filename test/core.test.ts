@@ -111,3 +111,10 @@ test("classifies custom module imports with aliases from the project registry", 
   const found = edgesOf(analyze("a.ts", source, registry));
   expect(found.map((edge) => edge.category)).toEqual(["storage", "storage", "unknown"]);
 });
+
+test("labels direct, propagated and unresolved effects by confidence", () => {
+  const found = findEdges("a.ts", "const run = () => load(); const load = () => fetch('/x'); const unknown = () => mystery();");
+  expect(found.find((edge) => edge.fn === "load")?.confidence).toBe("high");
+  expect(found.find((edge) => edge.fn === "run")?.confidence).toBe("medium");
+  expect(found.find((edge) => edge.fn === "unknown")?.confidence).toBe("low");
+});
