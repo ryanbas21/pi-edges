@@ -9,6 +9,12 @@ export type Category = (typeof Category)[number];
 
 export interface Edge { fn: string; primitive: string; category: Category; line: number }
 
+export interface EffectRule {
+  module: string;
+  imports?: ReadonlyArray<string>;
+  category: Category;
+}
+
 // How a name must be used to count: call `x()`, member `a.b`, any `root.*`,
 // argument-less `new X()`, or anything imported from a module.
 type Use = "call" | "member" | "root" | "construct" | "module";
@@ -36,17 +42,26 @@ const RULES: ReadonlyMap<string, Category> = new Map([
 
 type Imports = ReadonlyMap<string, Category>;
 
-const importedEffects = (file: ts.SourceFile): Imports => {
+const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
   const names = new Map<string, Category>();
   for (const s of file.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
     const clause = s.importClause;
-    const category = RULES.get(`module:${s.moduleSpecifier.text.replace(/^node:/, "")}`);
-    if (!category || !clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-    if (clause.name) names.set(clause.name.text, category);
-    const b = clause.namedBindings;
-    if (b && ts.isNamespaceImport(b)) names.set(b.name.text, category);
-    if (b && ts.isNamedImports(b)) b.elements.filter((e) => !e.isTypeOnly).forEach((e) => names.set(e.name.text, category));
+    if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+    const specifier = s.moduleSpecifier.text;
+    const custom = registry.find((rule) => rule.module === specifier);
+    const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ?? custom?.category;
+    if (!category) continue;
+    const allows = (name: string) => custom?.imports === undefined || custom.imports.includes(name);
+    if (clause.name && allows("default")) names.set(clause.name.text, category);
+    const bindings = clause.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings) && allows("*")) names.set(bindings.name.text, category);
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        const importedName = (element.propertyName ?? element.name).text;
+        if (!element.isTypeOnly && allows(importedName)) names.set(element.name.text, category);
+      }
+    }
   }
   return names;
 };
@@ -167,8 +182,9 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match
   }
   if (ts.isNewExpression(node)) {
     const name = node.expression.getText(file);
-    if (isShadowed(name, node, file)) return undefined;
-    const category = RULES.get(`construct:${name}`);
+    const importedCategory = imported.get(name);
+    if (!importedCategory && isShadowed(name, node, file)) return undefined;
+    const category = RULES.get(`construct:${name}`) ?? importedCategory;
     if (!category || (name === "Date" && node.arguments?.length)) return undefined;
     return match(`new ${name}()`, category);
   }
@@ -230,9 +246,9 @@ export const edgesOf = ({ edges, calls, pending }: Facts): Edge[] => {
 
 export const findEdges = (path: string, source: string): Edge[] => edgesOf(analyze(path, source));
 
-export const analyze = (path: string, source: string): Facts => {
+export const analyze = (path: string, source: string, registry: ReadonlyArray<EffectRule> = []): Facts => {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const imported = importedEffects(file);
+  const imported = importedEffects(file, registry);
   const effect = effectImports(file);
   const visits = Array.from(walk(file, file));
   const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;

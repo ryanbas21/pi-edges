@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { findEdges, newEdges } from "../src/core.js";
+import { analyze, edgesOf, findEdges, newEdges } from "../src/core.js";
 
 const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${e.primitive}`);
 
@@ -103,4 +103,11 @@ test("recognizes browser globals and network constructors", () => {
 test("does not treat a shadowed window object as the browser global", () => {
   const found = findEdges("a.ts", "const run = (window: { fetch: () => void }) => window.fetch();");
   expect(found.map((edge) => edge.category)).toEqual(["unknown"]);
+});
+
+test("classifies custom module imports with aliases from the project registry", () => {
+  const source = 'import { PrismaClient as Client, createClient as makeClient, unrelated } from "@acme/db"; const run = () => { new Client(); makeClient(); unrelated(); };';
+  const registry = [{ module: "@acme/db", imports: ["PrismaClient", "createClient"], category: "storage" as const }];
+  const found = edgesOf(analyze("a.ts", source, registry));
+  expect(found.map((edge) => edge.category)).toEqual(["storage", "storage", "unknown"]);
 });

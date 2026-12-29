@@ -39,3 +39,20 @@ test("persists, reuses and invalidates by content", async () => {
   const layers = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest);
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layers)));
 });
+
+test("invalidates cached facts when the custom effect registry changes", async () => {
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(`${cwd}/a.ts`, 'import { connect } from "@acme/db"; export const run = () => connect();');
+    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map(edgesOf));
+    expect((yield* run).map((edge) => edge.category)).toEqual(["unknown"]);
+    yield* fs.makeDirectory(`${cwd}/.pi`);
+    yield* fs.writeFileString(`${cwd}/.pi/edges.json`, JSON.stringify({
+      effects: [{ module: "@acme/db", imports: ["connect"], category: "storage" }],
+    }));
+    expect((yield* run).map((edge) => edge.category)).toEqual(["storage"]);
+  });
+  const layers = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest);
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layers)));
+});
