@@ -11,9 +11,13 @@ Pi-edges treats every TS/JS function as either **core** (no side effects; takes 
 
 ## Workflow
 
-1. **Scope the target files.** Identify the files you'll create or modify before touching them. If you don't know yet, search the repo first.
+1. **Scope the target files.** Identify the files you'll create or modify before touching them. If you don't know yet, use ordinary file/symbol search first — not `find_edges` over the repository.
 
-2. **Run `find_edges`** on those paths. Read the design notes footer: it tells you which functions are effectful edges and which are candidates to keep pure by injecting values.
+2. **Run `find_edges` on only the files that own the change** and directly related files. Do **not** pass the repository root, a directory-wide glob, or an exploratory list of every plausible file. Read the design notes footer: it tells you which functions are effectful edges and which are candidates to keep pure by injecting values.
+
+   The report is meant to answer a small design question, not summarize the entire codebase. Large file lists produce long reports that hide the seam; repository-wide analysis can also refresh substantial indexing work. Start narrow. Add one more file only when a specific unresolved edge calls for it.
+
+   Use `trace_effect` and `impact_analysis` for **one function** at an uncertain seam, rather than bulk-scanning functions across the graph. `export_graph` resolves the **whole call graph**, so it is only for a requested human-facing diagram — never planning, scope discovery, or a large architecture readout.
 
 3. **Classify each function.** Core takes values, returns values — no `Date.now`, no `fetch`, no `Math.random`, no DOM, no logger writes. Shell performs effects and may transform values in/out.
 
@@ -42,7 +46,7 @@ Result (abridged):
 ```
 token.utils.ts:12 isExpiryWithinThreshold -> Date.now [clock/high]
 client.store.ts:5 readTokens -> localStorage.getItem [storage/high]
-client.store.ts：saveTokens -> localStorage.setItem [storage/high]
+client.store.ts:5 saveTokens -> localStorage.setItem [storage/high]
 client.workflows.ts:42 exchangeToken -> fetch [network/high]
 
 Design notes:
@@ -64,6 +68,8 @@ Re-run `find_edges` on those three files: the only change should be that `isExpi
 
 ## Anti-patterns
 
+- **Passing the repository root or a broad glob to `find_edges`.** First discover only the files you might edit, then call `find_edges` on that small set. One large graph is not a design plan; it is harder to inspect and hides the new-effect seam. Broaden the call only to answer a named uncertainty.
+- **Treating analysis tools as repository exploration.** `trace_effect` and `impact_analysis` take one function for a known seam. `export_graph` is a full-project Mermaid artifact, not a compact map for planning.
 - **Adding `Date.now()` directly in a function the notes flagged as pure.** Inject `now` instead.
 - **Adding `fetch`/`axios` in a utility module because it's convenient.** Move it to a service or workflow file.
 - **Trusting "no effects detected" as proof of purity.** Inspect any `[unknown]` entries manually before claiming purity.

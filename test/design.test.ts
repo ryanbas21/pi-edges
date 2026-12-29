@@ -7,6 +7,15 @@ import { designNotes, designNotesFor, implementationPromptNudge } from "../src/d
 // Test doubles follow the repo's existing pattern (see test/index.test.ts):
 // structural `Record<string, any>` mocks for Pi's ~100-method ExtensionAPI.
 type Handlers = Record<string, (...args: any[]) => any>;
+type TextTool = {
+  execute: (
+    id: string,
+    params: unknown,
+    signal: AbortSignal | undefined,
+    onUpdate: undefined,
+    ctx: { cwd: string },
+  ) => Promise<{ content: [{ text: string }] }>;
+};
 type Tools = Record<string, any>;
 
 const recordExtension = () => {
@@ -97,18 +106,18 @@ test("find_edges returns design notes, boundary violations point to owning modul
     yield* fs.writeFileString(`${cwd}/src/core/save.ts`, "import { writeFileSync } from 'node:fs'; export const save = () => writeFileSync('a', 'b');");
     yield* fs.writeFileString(`${cwd}/app.ts`, "export const label = () => Date.now();\nimport { save } from './src/core/save.js';\nexport const run = () => save();");
 
-    const found = yield* Effect.promise(() => tools.find_edges.execute("1", { paths: ["app.ts", "missing.ts"] }, undefined, undefined, { cwd }));
+    const found = yield* Effect.promise(() => (tools.find_edges as TextTool).execute("1", { paths: ["app.ts", "missing.ts"] }, undefined, undefined, { cwd }));
     const text = found.content[0].text;
     expect(text).toContain("Design notes:");
     expect(text).toContain("app.ts#label (clock — pass `now` in");
     expect(text).toContain("run currently uses file effects via src/core/save.ts#save()");
     expect(text).toContain("Next: keep new effects in app.ts; keep app.ts#label pure by passing `now` in.");
 
-    const traced = yield* Effect.promise(() => tools.trace_effect.execute("2", { file: "app.ts", fn: "run" }, undefined, undefined, { cwd }));
+    const traced = yield* Effect.promise(() => (tools.trace_effect as TextTool).execute("2", { file: "app.ts", fn: "run" }, undefined, undefined, { cwd }));
     expect(traced.content[0].text).not.toContain("\\n");
     expect(traced.content[0].text).toContain("src/core/save.ts#save:1");
 
-    const boundaries = yield* Effect.promise(() => tools.check_boundaries.execute("3", {}, undefined, undefined, { cwd }));
+    const boundaries = yield* Effect.promise(() => (tools.check_boundaries as TextTool).execute("3", {}, undefined, undefined, { cwd }));
     expect(boundaries.content[0].text).toContain("Suggested owners (find_edges):");
     expect(boundaries.content[0].text).toContain("src/core/save.ts");
     expect(boundaries.content[0].text).toContain("Design next step: call find_edges");
@@ -121,10 +130,36 @@ test("implementation prompts get a find_edges line appended to the system prompt
   const { handlers } = recordExtension();
   const design = await handlers.before_agent_start({ messageType: "user", prompt: "Implement caching in src/cache.ts", systemPrompt: "base prompt" }, {});
   expect(design.systemPrompt.startsWith("base prompt")).toBe(true);
-  expect(design.systemPrompt).toContain("pi-edges: run find_edges");
+  expect(design.systemPrompt).toContain("pi-edges:");
+  expect(design.systemPrompt).toContain("only the target files");
+  expect(design.systemPrompt).toContain("rather than repository-wide");
   const question = await handlers.before_agent_start({ messageType: "user", prompt: "What does the export_graph diagram show?", systemPrompt: "base prompt" }, {});
   expect(question).toBeUndefined();
   const custom = await handlers.before_agent_start({ messageType: "custom", message: { content: [] }, systemPrompt: "base prompt" }, {});
   expect(custom).toBeUndefined();
   await handlers.session_shutdown();
+});
+
+test("model guidance prefers narrow file/function scopes over repository-wide output", () => {
+  const { tools } = recordExtension();
+  const guidelines = tools.find_edges.promptGuidelines.join("\n");
+  expect(tools.find_edges.description).toContain("only the TS/JS files");
+  expect(tools.find_edges.description).toContain("Do not pass");
+  expect(guidelines).toContain("only the files you expect to edit");
+  expect(guidelines).toContain("whole repository");
+  expect(guidelines).toContain("narrow");
+  expect(tools.trace_effect.description).toContain("one function");
+  expect(tools.impact_analysis.description).toContain("one function");
+  expect(tools.export_graph.description).toContain("whole call graph");
+  expect(tools.export_graph.promptGuidelines).toBeDefined();
+});
+
+test("the bundled skill teaches narrow file and function scopes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const skill = await readFile(new URL("../skills/edges-first-design/SKILL.md", import.meta.url), "utf8");
+  expect(skill).toContain("on only the files that own the change");
+  expect(skill).toContain("repository root");
+  expect(skill).toContain("large");
+  expect(skill).toContain("one function");
+  expect(skill).toContain("whole call graph");
 });

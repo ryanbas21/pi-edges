@@ -155,8 +155,7 @@ export const designNotes = (
 };
 
 /** One-line next step that names the files/functions to keep pure/effectful. */
-const nextStepAdvice = (
-  candidates: ReadonlyArray<{ id: string; value: string }>,
+const nextStepAdvice = (  candidates: ReadonlyArray<{ id: string; value: string }>,
   effectFiles: ReadonlyArray<string>,
 ): string => {
   const parts: string[] = [];
@@ -193,5 +192,9 @@ export const implementationPromptNudge = (prompt: string): string | undefined =>
   const codeSignal = /\b(typescript|javascript|\.tsx?|\.jsx?|packages\/|src\/|\bparser\b|\bserver\b|\bclient\b|\broute\b|\bmiddleware\b|\bservice\b|\bcache\b|\bretry\b|\btoken\b|\bhook\b|\bcomponent\b|\bfunction\b|\bmodule\b|\bendpoint\b|\bclass\b|\bpackage\b|\bapi\b|\butil\w*\b)/;
   if (explanationOnly.test(lower) || diagramRequest.test(lower)) return undefined;
   if (!changeVerb.test(lower) || !codeSignal.test(lower)) return undefined;
-  return "pi-edges: run find_edges on the target files before designing the change, then place new effects at existing edges and keep effect-free functions pure.";
+  return [
+    "pi-edges: run find_edges on only the target files before designing the change, not the whole repository.",
+    "Keep analysis narrow rather than repository-wide; use single-function traces only for a named seam.",
+    "Place new effects at existing edges and keep effect-free functions pure.",
+  ].join(" ");
 };
