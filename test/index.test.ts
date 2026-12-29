@@ -64,7 +64,7 @@ test("watches shell mutations, including newly-created files after a failed comm
 
 test("cleans baselines when a tool ends without a tool_result", async () => {
   const handlers: Record<string, any> = {};
-  extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined } as any);
+  extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined, registerCommand: () => undefined } as any);
   const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
