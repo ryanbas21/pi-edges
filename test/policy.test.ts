@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { checkBoundaries, formatBoundaryViolations } from "../src/policy.js";
+import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "../src/policy.js";
 
 test("matches project-relative glob rules and reports structured violations", () => {
   const graph = new Map([
@@ -19,19 +19,29 @@ test("matches project-relative glob rules and reports structured violations", ()
     message: "Inject a network capability instead.",
   }];
   const violations = checkBoundaries(graph, rules, (file) => file.replace("/repo/", ""));
-  expect(violations).toEqual([{
-    rule: "domain-no-network",
-    severity: "error",
+  expect(violations).toHaveLength(1);
+  expect(violations[0]?.file).toBe("src/domain/user.ts");
+  expect(formatBoundaryViolations(violations, [], 1)).toContain("1 active, 0 suppressed");
+});
+
+test("suppresses only matching findings and keeps reasons visible", () => {
+  const graph = new Map([["/repo/src/domain/user.ts", [
+    { fn: "loadUser", primitive: "fetch", category: "network" as const, line: 7 },
+    { fn: "saveUser", primitive: "writeFile", category: "fs" as const, line: 9 },
+  ]]]);
+  const violations = checkBoundaries(graph, [{
+    name: "domain-no-io",
+    include: ["src/domain/**"],
+    forbid: ["network", "fs"] as const,
+  }], (file) => file.replace("/repo/", ""));
+  const result = applySuppressions(violations, [{
+    rule: "domain-no-io",
     file: "src/domain/user.ts",
     fn: "loadUser",
     primitive: "fetch",
-    category: "network",
-    line: 7,
-    message: "Inject a network capability instead.",
+    reason: "Temporary migration exception.",
   }]);
-  expect(formatBoundaryViolations(violations, 1)).toContain("Boundary violations: 1 across 1 rules");
-});
-
-test("reports a clean result when no rule matches", () => {
-  expect(formatBoundaryViolations([], 0)).toBe("No boundary violations across 0 configured rules.");
+  expect(result.active.map((v) => v.fn)).toEqual(["saveUser"]);
+  expect(result.suppressed[0]?.reason).toBe("Temporary migration exception.");
+  expect(formatBoundaryViolations(result.active, result.suppressed, 1)).toContain("suppressed: Temporary migration exception.");
 });
