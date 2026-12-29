@@ -277,12 +277,14 @@ export default function(pi: ExtensionAPI) {
     name: "find_edges",
     label: "Find edges",
     description:
-      "Design context. Call before editing any TS/JS file: lists which functions are effectful and which stay effect-free, so you can see where effects already live and place new ones at existing edges. Reports effects per function, including those inherited through local calls, relative imports and workspace packages. [unknown] marks calls that could not be resolved — missing edges do not prove purity.",
+      "Design context. Call before editing only the TS/JS files you expect to touch: lists which functions are effectful and which stay effect-free, so you can see where effects already live and place new ones at existing edges. Reports effects per function, including those inherited through local calls, relative imports and workspace packages. [unknown] marks calls that could not be resolved — missing edges do not prove purity. Do not pass the whole repository, directory-wide globs, or an exploration-sized file list: start with your target files and related files that own the change, and expand only when a named seam requires it.",
     promptSnippet: "Call before editing TS/JS to see which functions already perform effects and which stay effect-free, so new effects land at existing edges",
     promptGuidelines: [
-      "Before implementing a feature or refactor in TS/JS, call find_edges on the files you expect to touch to learn where effects (network, storage, clock, random, DOM, logging) already live, and decide where new effects go before writing code.",
+      "Before implementing a feature or refactor in TS/JS, call find_edges on only the files you expect to edit to learn where effects (network, storage, clock, random, DOM, logging) already live, and decide where new effects go before writing code.",
+      "Keep planning calls narrow and incremental, not repo-wide. Do not request a find_edges report for the whole repository or export_graph just to plan a change: large graphs bury the decision and consume context. If exploration is needed, find the target files first, then inspect those files.",
+      "Use trace_effect and impact_analysis for one function or one uncertain seam, not as bulk scanners for every function in the graph. A small focused trace answers the design question without constructing a repository-sized report.",
       "Keep functions that find_edges reports as effect-free effect-free by passing values in (`now`, ids, responses) rather than calling out. Put new effects at the edge find_edges already shows.",
-      "After editing, call find_edges on the changed files and check_boundaries to confirm no effect leaked into pure modules. Use trace_effect to prove a suspected path.",
+      "After editing, call find_edges again on only the changed files and check_boundaries to confirm no effect leaked into pure modules. Use trace_effect to prove a suspected path.",
       "Use export_graph only when the user asks for a Mermaid diagram; it is not part of implementation.",
     ],
     parameters: Schema.toJsonSchemaDocument(Params).schema,
@@ -321,7 +323,7 @@ export default function(pi: ExtensionAPI) {
   pi.registerTool({
     name: "trace_effect",
     label: "Trace effect",
-    description: "Prove a suspected path find_edges flagged: trace how a function reaches each detected side effect through local calls, relative imports, barrel exports and workspace packages. Use when find_edges output is not enough to choose a seam.",
+    description: "Prove a suspected path for one function find_edges flagged: trace how that function reaches each detected side effect through local calls, relative imports, barrel exports and workspace packages. Use when a narrow file-scoped find_edges result is not enough to choose a seam; avoid repeated broad traces.",
     parameters: Schema.toJsonSchemaDocument(TraceParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
@@ -361,7 +363,7 @@ export default function(pi: ExtensionAPI) {
   pi.registerTool({
     name: "impact_analysis",
     label: "Impact analysis",
-    description: "Verify a design decision before editing: find direct and transitive callers of a function across the project (resolved relative imports, barrel exports and workspace packages), so you know how many call sites a purity refactor will touch. Also reports the effects currently associated with the target.",
+    description: "Verify a design decision before editing one function: find direct and transitive callers of that function across the project (resolved relative imports, barrel exports and workspace packages), so you know how many call sites a purity refactor will touch. Also reports the effects currently associated with the target.",
     parameters: Schema.toJsonSchemaDocument(ImpactParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
@@ -455,7 +457,10 @@ export default function(pi: ExtensionAPI) {
   pi.registerTool({
     name: "export_graph",
     label: "Export architecture graph",
-    description: "Human-facing artifact. Export the resolved project call graph and detected effect edges as a Mermaid flowchart — call this tool only when a diagram is requested, not for implementation planning.",
+    description: "Human-facing artifact. Export the whole call graph and detected effect edges as a Mermaid flowchart — call this tool only when a diagram is requested, never for implementation planning or repository exploration. It renders a repository-wide graph and therefore grows with the project; prefer find_edges on only the target files when doing design work.",
+    promptGuidelines: [
+      "Use export_graph only for a requested human-facing Mermaid diagram of the whole call graph. Never use the full graph as implementation-planning output; use narrower file-scoped find_edges and single-function trace_effect or impact_analysis results instead.",
+    ],
     parameters: Schema.toJsonSchemaDocument(Schema.Struct({})).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
