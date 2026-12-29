@@ -1,79 +1,77 @@
-#!/usr/bin/env node
-import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { Effect, Layer, ManagedRuntime, Path } from "effect";
+import { Console, Effect, Path } from "effect";
+import { Argument, Command } from "effect/cli";
 import { makeCache } from "./cache.js";
-import { createBaseline, readBaseline, writeBaseline } from "./baseline.js";
+import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
+import { readProjectConfig } from "./config.js";
+import { report } from "./core.js";
 import { link } from "./link.js";
 import { loadProject } from "./project.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
-import { readProjectConfig } from "./config.js";
-import { report } from "./core.js";
-import { compareBaseline } from "./baseline.js";
 
-const usage = `pi-edges — inspect effects and enforce architecture boundaries
+const analyze = Command.make(
+  "analyze",
+  { files: Argument.String("file").pipe(Argument.variadic()) },
+  ({ files }) =>
+    Effect.gen(function*() {
+      const cwd = process.cwd();
+      const path = yield* Path.Path;
+      const factsIn = yield* makeCache;
+      const snapshot = yield* loadProject(cwd, factsIn);
+      const graph = link(snapshot.files, (from, specifier) => path.resolve(path.dirname(from), specifier), snapshot.packages);
+      const targets = files.length > 0 ? files.map((file) => path.resolve(cwd, file)) : [...graph.keys()];
+      const lines = targets.map((file) => {
+        const edges = graph.get(file);
+        const relative = path.relative(cwd, file);
+        if (!edges) return `${relative}: not found in the project index`;
+        return edges.length > 0 ? report(relative, edges) : `${relative}: no effects found`;
+      });
+      yield* Console.log(lines.join("\n"));
+    }),
+).pipe(Command.withDescription("Analyze selected files, or the whole indexed project"));
 
-Usage:
-  pi-edges analyze [file ...]  Analyze selected files (defaults to the project)
-  pi-edges check               Report new boundary violations (exit 1 if found)
-  pi-edges baseline            Save current unsuppressed findings as the baseline
-  pi-edges --help              Show this help
-`;
-
-const args = process.argv.slice(2);
-const command = args.shift() ?? "analyze";
-if (command === "--help" || command === "-h" || command === "help") {
-  console.log(usage);
-} else if (!["analyze", "check", "baseline"].includes(command)) {
-  console.error(`Unknown command: ${command}\n\n${usage}`);
-  process.exitCode = 2;
-} else {
-  const cwd = process.cwd();
-  const runtime = ManagedRuntime.make(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest));
-  const program = Effect.gen(function*() {
+const check = Command.make("check", {}, () =>
+  Effect.gen(function*() {
+    const cwd = process.cwd();
     const path = yield* Path.Path;
     const factsIn = yield* makeCache;
     const snapshot = yield* loadProject(cwd, factsIn);
     const graph = link(snapshot.files, (from, specifier) => path.resolve(path.dirname(from), specifier), snapshot.packages);
-
-    if (command === "analyze") {
-      const files = args.length ? args.map((file) => path.resolve(cwd, file)) : [...snapshot.files.keys()];
-      const lines = files.map((file) => {
-        const edges = graph.get(file);
-        const relative = path.relative(cwd, file);
-        if (!edges) return `${relative}: not found in the project index`;
-        return edges.length ? report(relative, edges) : `${relative}: no effects found`;
-      });
-      console.log(lines.join("\n"));
-      return;
-    }
-
     const config = yield* readProjectConfig(cwd);
     const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(cwd, file));
     const filtered = applySuppressions(violations, config.suppressions);
-    if (command === "baseline") {
-      const baseline = createBaseline(filtered.active);
-      yield* writeBaseline(cwd, baseline);
-      console.log(`Wrote ${baseline.entries.length} known findings to .pi/edges-baseline.json`);
-      return;
-    }
-
     const baseline = yield* readBaseline(cwd);
     const comparison = compareBaseline(filtered.active, baseline);
-    console.log(formatBoundaryViolations(
+    yield* Console.log(formatBoundaryViolations(
       comparison.newViolations,
       comparison.baselineViolations,
       filtered.suppressed,
       config.boundaries.length,
     ));
-    if (comparison.newViolations.length > 0) process.exitCode = 1;
-  });
+    if (comparison.newViolations.length > 0) {
+      yield* Effect.sync(() => {
+        process.exitCode = 1;
+      });
+    }
+  }),
+).pipe(Command.withDescription("Report new architecture boundary violations"));
 
-  try {
-    await runtime.runPromise(program);
-  } catch (error) {
-    console.error(`[pi-edges] ${error instanceof Error ? error.message : String(error)}`);
-    process.exitCode = 2;
-  } finally {
-    await runtime.dispose();
-  }
-}
+const baseline = Command.make("baseline", {}, () =>
+  Effect.gen(function*() {
+    const cwd = process.cwd();
+    const path = yield* Path.Path;
+    const factsIn = yield* makeCache;
+    const snapshot = yield* loadProject(cwd, factsIn);
+    const graph = link(snapshot.files, (from, specifier) => path.resolve(path.dirname(from), specifier), snapshot.packages);
+    const config = yield* readProjectConfig(cwd);
+    const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(cwd, file));
+    const filtered = applySuppressions(violations, config.suppressions);
+    const current = createBaseline(filtered.active);
+    yield* writeBaseline(cwd, current);
+    yield* Console.log(`Wrote ${current.entries.length} known findings to .pi/edges-baseline.json`);
+  }),
+).pipe(Command.withDescription("Accept current unsuppressed findings as the baseline"));
+
+export const cliCommand = Command.make("pi-edges").pipe(
+  Command.withDescription("Inspect effects and enforce architecture boundaries"),
+  Command.withSubcommands([analyze, check, baseline]),
+);
