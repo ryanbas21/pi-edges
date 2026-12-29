@@ -22,7 +22,7 @@ pi -e ./src/index.ts
 
 ## Standalone CLI and CI
 
-The npm package also provides a `pi-edges` executable, so projects can inspect effects and enforce boundary policies without starting Pi:
+The npm package also provides a `pi-edges` executable, implemented with Effect v4's typed CLI API from `effect/cli`, so projects can inspect effects and enforce boundary policies without starting Pi:
 
 ```bash
 # Analyze selected files (or the whole indexed project)
