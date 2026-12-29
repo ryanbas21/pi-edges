@@ -59,6 +59,7 @@ Use `/edges` inside Pi:
 - `/edges report` — list files that contain effects or unresolved calls.
 - `/edges file src/path.ts` — show the effect edges for one source file.
 - `/edges refresh` — rebuild the project snapshot after external changes.
+- `/edges check` — evaluate configured architecture boundary rules.
 
 The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
 
@@ -88,6 +89,26 @@ Projects can add library-specific effect rules in `.pi/edges.json`. This lets pi
 ```
 
 Each rule matches an exact module specifier. Omit `imports` to classify all value imports from that module; otherwise list the original exported names (before local aliases). Use `*` to classify a namespace import. Registry changes invalidate cached file facts automatically. Valid categories are `network`, `fs`, `process`, `clock`, `random`, `timer`, `storage`, `dom`, and `console`.
+
+## Boundary policies
+
+Add optional `boundaries` alongside `effects` in `.pi/edges.json` to express architectural rules:
+
+```json
+{
+  "boundaries": [
+    {
+      "name": "domain-no-io",
+      "include": ["src/domain/**"],
+      "forbid": ["network", "fs", "process", "storage"],
+      "severity": "warning",
+      "message": "Domain logic should receive capabilities from outer layers."
+    }
+  ]
+}
+```
+
+Patterns support `*`, `**`, and `?` against project-relative file paths. Each matching function/effect pair becomes a structured violation with its rule, severity, category and source line. Run `/edges check` or call the `check_boundaries` agent tool. Rules are advisory; this feature does not block edits or claim to prove architectural correctness. You can combine `effects` and `boundaries` in the same `.pi/edges.json` file.
 
 ## What the analysis means
 
