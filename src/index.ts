@@ -12,6 +12,7 @@ import { readProjectConfig } from "./config.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { loadProject, refreshProject, type Snapshot } from "./project.js";
+import { designNotes, implementationPromptNudge, mutationAdvice } from "./design.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -82,6 +83,18 @@ export default function(pi: ExtensionAPI) {
     return runtime.dispose();
   });
 
+  // Inject a one-line nudge into the system prompt only when the user prompt
+  // looks like TS/JS implementation work. Handlers must return the modified
+  // prompt; undefined preserves the previous handler's result.
+  pi.on("before_agent_start", (event, _ctx) => {
+    if (event.messageType !== "user") return undefined;
+    const nudge = implementationPromptNudge(event.prompt);
+    if (!nudge) return undefined;
+    return {
+      systemPrompt: `${event.systemPrompt}\n\n${nudge}`,
+    };
+  });
+
   pi.on("session_start", (_event, ctx) => {
     baselines.clear();
     currentSnapshot = undefined;
@@ -136,10 +149,17 @@ export default function(pi: ExtensionAPI) {
         });
         if (!added.length) return;
 
+        const tainted = [...newGraph].flatMap(([name, edges]) => {
+          const fresh = newEdges(oldGraph.get(name) ?? [], edges)
+            .filter((edge) => edge.category !== "unknown");
+          return fresh.length ? [path.relative(ctx.cwd, name)] : [];
+        });
+
         const text = [
           "New side effects introduced:",
           ...added,
           "If these belong in business logic, move them to an outer layer and pass values in.",
+          mutationAdvice(tainted),
         ].join("\n");
         return { content: [...event.content, { type: "text" as const, text }] };
       }).pipe(
@@ -251,67 +271,97 @@ export default function(pi: ExtensionAPI) {
     },
   });
 
+  // Prompt contract: guidelines live on find_edges so that only the planning
+  // tool advertises them, and they appear in the system prompt <rules> block.
   pi.registerTool({
-    name: "export_graph",
-    label: "Export architecture graph",
-    description: "Export the resolved project call graph and detected effect edges as a Mermaid flowchart.",
-    parameters: Schema.toJsonSchemaDocument(Schema.Struct({})).schema,
+    name: "find_edges",
+    label: "Find edges",
+    description:
+      "Design context. Call before editing any TS/JS file: lists which functions are effectful and which stay effect-free, so you can see where effects already live and place new ones at existing edges. Reports effects per function, including those inherited through local calls, relative imports and workspace packages. [unknown] marks calls that could not be resolved — missing edges do not prove purity.",
+    promptSnippet: "Call before editing TS/JS to see which functions already perform effects and which stay effect-free, so new effects land at existing edges",
+    promptGuidelines: [
+      "Before implementing a feature or refactor in TS/JS, call find_edges on the files you expect to touch to learn where effects (network, storage, clock, random, DOM, logging) already live, and decide where new effects go before writing code.",
+      "Keep functions that find_edges reports as effect-free effect-free by passing values in (`now`, ids, responses) rather than calling out. Put new effects at the edge find_edges already shows.",
+      "After editing, call find_edges on the changed files and check_boundaries to confirm no effect leaked into pure modules. Use trace_effect to prove a suspected path.",
+      "Use export_graph only when the user asks for a Mermaid diagram; it is not part of implementation.",
+    ],
+    parameters: Schema.toJsonSchemaDocument(Params).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
-        yield* Schema.decodeUnknownEffect(Schema.Struct({}))(params);
+        const { paths } = yield* Schema.decodeUnknownEffect(Params)(params);
         const path = yield* Path.Path;
         const snapshot = yield* indexProject(ctx.cwd);
         if (baselines.size === 0) currentSnapshot = snapshot;
-        const linked = linkDetailed(
-          snapshot.files,
-          (from, specifier) => path.resolve(path.dirname(from), specifier),
-          snapshot.packages,
-        );
-        const mermaid = toMermaid(linked, ctx.cwd);
-        return {
-          content: [{ type: "text" as const, text: mermaid }],
-          details: { format: "mermaid", sourceFiles: snapshot.files.size },
+        const graph = yield* graphOf(snapshot);
+        const cwdSlash = `${ctx.cwd.replace(/\/$/, "")}/`;
+
+        const relativeEdges = (absolute: string) => {
+          const found = graph.get(absolute);
+          if (!found) return undefined;
+          return found.map((edge) => ({ ...edge, primitive: edge.primitive.replace(cwdSlash, "") }));
         };
-      }).pipe(Effect.tapError((error) => logFailure("export_graph", error)));
+
+        const lines = paths.map((file) => {
+          const edges = relativeEdges(path.resolve(ctx.cwd, file));
+          if (!edges) return `${file}: could not read, ignored, or not a source file under the project`;
+          return edges.length ? report(file, edges) : `${file}: no effects found`;
+        });
+
+        const notes = designNotes(paths, (file) => relativeEdges(path.resolve(ctx.cwd, file)));
+        const text = `${lines.join("\n")}\n\n${notes}`;
+
+        return { content: [{ type: "text" as const, text }], details: {} };
+      }).pipe(
+        Effect.tapError((error) => logFailure("find_edges", error)),
+      );
       return runtime.runPromise(program, { signal });
     },
   });
 
   pi.registerTool({
-    name: "check_boundaries",
-    label: "Check boundaries",
-    description: "Evaluate the project's configured architectural boundary rules and report functions whose detected effects violate those rules.",
-    parameters: Schema.toJsonSchemaDocument(BoundaryParams).schema,
+    name: "trace_effect",
+    label: "Trace effect",
+    description: "Prove a suspected path find_edges flagged: trace how a function reaches each detected side effect through local calls, relative imports, barrel exports and workspace packages. Use when find_edges output is not enough to choose a seam.",
+    parameters: Schema.toJsonSchemaDocument(TraceParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
-        yield* Schema.decodeUnknownEffect(BoundaryParams)(params);
+        const { file, fn, category } = yield* Schema.decodeUnknownEffect(TraceParams)(params);
         const path = yield* Path.Path;
         const snapshot = yield* indexProject(ctx.cwd);
         if (baselines.size === 0) currentSnapshot = snapshot;
-        const config = yield* readProjectConfig(ctx.cwd);
         const graph = yield* graphOf(snapshot);
-        const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
-        const result = applySuppressions(violations, config.suppressions);
-        const baseline = yield* readBaseline(ctx.cwd);
-        const comparison = compareBaseline(result.active, baseline);
+        const absolute = path.resolve(ctx.cwd, file);
+        const traces = traceEffects(graph, absolute, fn, category);
+        if (!traces.length) {
+          return {
+            content: [{ type: "text" as const, text: `${file}#${fn}: no detected effect trace` }],
+            details: { traces: [] },
+          };
+        }
+        const formatPath = (step: { file: string; fn: string; line: number }) =>
+          `${path.relative(ctx.cwd, step.file)}#${step.fn}:${step.line}`;
+        const lines = traces.map((trace) =>
+          `[${trace.category}/${trace.effect.confidence}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line} (${trace.effect.confidence} confidence)`,
+        );
+        const text = [
+          ...lines,
+          "",
+          "Design next step: run find_edges on the file containing the function to decide where the effect should live.",
+        ].join("\n");
         return {
-          content: [{ type: "text" as const, text: formatBoundaryViolations(comparison.newViolations, comparison.baselineViolations, result.suppressed, config.boundaries.length) }],
-          details: {
-            rulesChecked: config.boundaries.length,
-            newViolations: comparison.newViolations,
-            baselineViolations: comparison.baselineViolations,
-            suppressed: result.suppressed,
-          },
+          content: [{ type: "text" as const, text }],
+          details: { traces },
         };
-      }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
+      }).pipe(Effect.tapError((error) => logFailure("trace_effect", error)));
       return runtime.runPromise(program, { signal });
     },
   });
+
 
   pi.registerTool({
     name: "impact_analysis",
     label: "Impact analysis",
-    description: "Find direct and transitive callers of a function across the project, including resolved relative imports, barrel exports and workspace packages. Also report the effects currently associated with the target function.",
+    description: "Verify a design decision before editing: find direct and transitive callers of a function across the project (resolved relative imports, barrel exports and workspace packages), so you know how many call sites a purity refactor will touch. Also reports the effects currently associated with the target.",
     parameters: Schema.toJsonSchemaDocument(ImpactParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
@@ -352,64 +402,78 @@ export default function(pi: ExtensionAPI) {
   });
 
   pi.registerTool({
-    name: "trace_effect",
-    label: "Trace effect",
-    description: "Trace how a function reaches each detected side effect through local calls, relative imports, barrel exports and workspace packages.",
-    parameters: Schema.toJsonSchemaDocument(TraceParams).schema,
+    name: "check_boundaries",
+    label: "Check boundaries",
+    description: "Post-edit enforcement. Run after edits: evaluate the project's configured architectural boundary rules and report functions whose detected effects violate those rules, plus the file to re-run find_edges on to pick the owning module.",
+    parameters: Schema.toJsonSchemaDocument(BoundaryParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
-        const { file, fn, category } = yield* Schema.decodeUnknownEffect(TraceParams)(params);
+        yield* Schema.decodeUnknownEffect(BoundaryParams)(params);
         const path = yield* Path.Path;
         const snapshot = yield* indexProject(ctx.cwd);
         if (baselines.size === 0) currentSnapshot = snapshot;
+        const config = yield* readProjectConfig(ctx.cwd);
         const graph = yield* graphOf(snapshot);
-        const absolute = path.resolve(ctx.cwd, file);
-        const traces = traceEffects(graph, absolute, fn, category);
-        if (!traces.length) {
-          return {
-            content: [{ type: "text" as const, text: `${file}#${fn}: no detected effect trace` }],
-            details: { traces: [] },
-          };
-        }
-        const formatPath = (step: { file: string; fn: string; line: number }) =>
-          `${path.relative(ctx.cwd, step.file)}#${step.fn}:${step.line}`;
-        const lines = traces.map((trace) =>
-          `[${trace.category}/${trace.effect.confidence}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line} (${trace.effect.confidence} confidence)`,
+        const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
+        const result = applySuppressions(violations, config.suppressions);
+        const baseline = yield* readBaseline(ctx.cwd);
+        const comparison = compareBaseline(result.active, baseline);
+        const formatted = formatBoundaryViolations(
+          comparison.newViolations,
+          comparison.baselineViolations,
+          result.suppressed,
+          config.boundaries.length,
         );
+        // For each violation, surface the file the model should re-run
+        // find_edges on to decide the owning module — the most common
+        // response to a leak is "where do I move this to".
+        const offenders = [...new Set(
+          [...comparison.newViolations, ...comparison.baselineViolations].map((v) => v.file),
+        )].sort();
+        const footer = offenders.length
+          ? [
+              "",
+              `Suggested owners (find_edges): run find_edges on ${offenders.join(", ")}.`,
+              "Design next step: call find_edges on the named file(s) before retrying; move each effect to a shell module and pass the value in.",
+            ]
+          : ["", "No active boundary violations — pure core modules look clean."];
         return {
-          content: [{ type: "text" as const, text: lines.join("\\n") }],
-          details: { traces },
+          content: [{ type: "text" as const, text: [formatted, ...footer].join("\n") }],
+          details: {
+            rulesChecked: config.boundaries.length,
+            newViolations: comparison.newViolations,
+            baselineViolations: comparison.baselineViolations,
+            suppressed: result.suppressed,
+          },
         };
-      }).pipe(Effect.tapError((error) => logFailure("trace_effect", error)));
+      }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
       return runtime.runPromise(program, { signal });
     },
   });
 
+
   pi.registerTool({
-    name: "find_edges",
-    label: "Find edges",
-    description: "List side effects per function in TypeScript/JavaScript files, including effects inherited through local calls, relative imports and workspace packages (shown as `name()` or `path#name()`). [unknown] marks calls that could not be resolved. Syntactic analysis is conservative and does not prove purity.",
-    parameters: Schema.toJsonSchemaDocument(Params).schema,
+    name: "export_graph",
+    label: "Export architecture graph",
+    description: "Human-facing artifact. Export the resolved project call graph and detected effect edges as a Mermaid flowchart — call this tool only when a diagram is requested, not for implementation planning.",
+    parameters: Schema.toJsonSchemaDocument(Schema.Struct({})).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
-        const { paths } = yield* Schema.decodeUnknownEffect(Params)(params);
+        yield* Schema.decodeUnknownEffect(Schema.Struct({}))(params);
         const path = yield* Path.Path;
         const snapshot = yield* indexProject(ctx.cwd);
         if (baselines.size === 0) currentSnapshot = snapshot;
-        const graph = yield* graphOf(snapshot);
-        const lines = paths.map((file) => {
-          const edges = graph.get(path.resolve(ctx.cwd, file));
-          if (!edges) return `${file}: could not read, ignored, or not a source file under the project`;
-          const relative = edges.map((edge) => ({
-            ...edge,
-            primitive: edge.primitive.replace(`${ctx.cwd.replace(/\/$/, "")}/`, ""),
-          }));
-          return edges.length ? report(file, relative) : `${file}: no effects found`;
-        });
-        return { content: [{ type: "text" as const, text: lines.join("\n") }], details: {} };
-      }).pipe(
-        Effect.tapError((error) => logFailure("find_edges", error)),
-      );
+        const linked = linkDetailed(
+          snapshot.files,
+          (from, specifier) => path.resolve(path.dirname(from), specifier),
+          snapshot.packages,
+        );
+        const mermaid = toMermaid(linked, ctx.cwd);
+        return {
+          content: [{ type: "text" as const, text: mermaid }],
+          details: { format: "mermaid", sourceFiles: snapshot.files.size },
+        };
+      }).pipe(Effect.tapError((error) => logFailure("export_graph", error)));
       return runtime.runPromise(program, { signal });
     },
   });

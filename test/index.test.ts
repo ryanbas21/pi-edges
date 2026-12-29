@@ -6,9 +6,10 @@ import extension from "../src/index.js";
 
 test("shell warns on a new effect and serves find_edges", async () => {
   const handlers: Record<string, any> = {};
-  let tool: any;
+  const tools: Record<string, any> = {};
   const commands: Record<string, any> = {};
-  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t), registerCommand: (n: string, c: any) => (commands[n] = c) } as any);
+  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tools[t.name] = t), registerCommand: (n: string, c: any) => (commands[n] = c) } as any);
+  const tool = tools.find_edges;
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   const call = { toolCallId: "1", toolName: "write", input: { path: "src/index.ts" }, content: [] };
   await handlers.tool_call(call, { cwd });
@@ -31,8 +32,9 @@ test("shell warns on a new effect and serves find_edges", async () => {
 
 test("an edit that taints a caller in another file is reported", async () => {
   const handlers: Record<string, any> = {};
-  let tool: any;
-  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t), registerCommand: () => undefined } as any);
+  const tools: Record<string, any> = {};
+  extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tools[t.name] = t), registerCommand: () => undefined } as any);
+  const tool = tools.find_edges;
   const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
@@ -44,7 +46,7 @@ test("an edit that taints a caller in another file is reported", async () => {
     const warning: any = yield* Effect.promise(() => handlers.tool_result(call, { cwd }));
     expect(warning.content[0].text).toContain("app.ts:1 run -> ");
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
-    expect(found.content[0].text).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
+    expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
   await handlers.session_shutdown();
