@@ -2,13 +2,13 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { expect, test } from "vitest";
-import { analyze } from "../src/core.ts";
-import { loadProject } from "../src/project.ts";
+import { analyze } from "../src/core.js";
+import { loadProject } from "../src/project.js";
 
 const factsIn = (_cwd: string, file: string) => Effect.succeed(analyze(file, ""));
 
 test("respects gitignore, and walks everything outside git", async () => {
-  const program = Effect.gen(function* () {
+  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

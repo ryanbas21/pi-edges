@@ -1,7 +1,7 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
-import type { Edge, Facts } from "./core.ts";
-import { type Call, taint } from "./graph.ts";
-import { candidates, findPackage, type Package } from "./workspace.ts";
+import type { Edge, Facts } from "./core.js";
+import { type Call, taint } from "./graph.js";
+import { candidates, findPackage, type Package } from "./workspace.js";
 
 export type Project = ReadonlyMap<string, Facts>;
 export type Join = (fromFile: string, specifier: string) => string;

@@ -1,5 +1,5 @@
 // Pure call-graph propagation. Knows nothing about syntax or files.
-import type { Edge } from "./core.ts";
+import type { Edge } from "./core.js";
 
 export interface Call { from: string; to: string; line: number }
 

@@ -1,19 +1,22 @@
 {
   "name": "pi-edges",
-  "version": "0.1.0",
+  "version": "0.0.0-alpha.0",
   "type": "module",
-  "private": true,
-  "packageManager": "pnpm",
+  "private": false,
+  "files": ["dist", "!dist/*.test.ts", "!dist/.tsbuildinfo"],
+  "exports": "./dist/src/index.js",
   "pi": {
     "extensions": [
       "./src/index.ts"
     ]
   },
   "scripts": {
+    "build": "tsc",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@changesets/cli": "^3.2.0",
     "@effect/platform-node": "^4.2.1",
     "effect": "4.2.1",
     "typescript": "6.0.3"
@@ -22,8 +25,8 @@
     "@earendil-works/pi-coding-agent": "*"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.9.1",
-    "@types/node": "22.15.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@types/node": "22.5.0",
     "vitest": "5.1.2"
   }
 }

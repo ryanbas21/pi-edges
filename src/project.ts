@@ -1,8 +1,8 @@
 // Shell: find the source files under a directory and load their facts.
 import { Effect, FileSystem, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { Facts } from "./core.ts";
-import type { Package } from "./workspace.ts";
+import type { Facts } from "./core.js";
+import type { Package } from "./workspace.js";
 
 const SKIP = new Set(["node_modules", ".git", ".pi", "dist", "build", "coverage", ".svelte-kit", ".nx"]);
 
@@ -32,7 +32,7 @@ const isManifest = (path: string) => /[\\/]package\.json$/.test(path);
 export const isSource = (path: string) => /\.[cm]?[tj]sx?$/.test(path) && !/\.d\.[cm]?ts$/.test(path);
 
 const sourceFiles = (directory: string): Effect.Effect<string[], never, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const names = yield* fs.readDirectory(directory);
@@ -50,7 +50,7 @@ const sourceFiles = (directory: string): Effect.Effect<string[], never, FileSyst
 
 // Tracked and untracked-but-not-ignored files under `cwd`, as git sees them.
 // Fails outside a git repository.
-const gitFiles = Effect.fn("gitFiles")(function* (cwd: string) {
+const gitFiles = Effect.fn("gitFiles")(function*(cwd: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const path = yield* Path.Path;
   const handle = yield* spawner.spawn(
@@ -73,7 +73,7 @@ const projectFiles = (cwd: string) => gitFiles(cwd).pipe(Effect.catch(() => sour
 
 // Unreadable files are left out, so calls into them stay unknown.
 export const loadProject = <E, R>(cwd: string, factsIn: (cwd: string, file: string) => Effect.Effect<Facts, E, R>) =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const found = yield* projectFiles(cwd);
     const packages = yield* Effect.forEach(found.filter(isManifest), readPackage, { concurrency: 16 });
     const loaded = yield* Effect.forEach(

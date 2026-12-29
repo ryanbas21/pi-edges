@@ -1,11 +1,11 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer } from "effect";
 import { expect, test } from "vitest";
-import { makeCache } from "../src/cache.ts";
-import { edgesOf } from "../src/core.ts";
+import { makeCache } from "../src/cache.js";
+import { edgesOf } from "../src/core.js";
 
 test("persists, reuses and invalidates by content", async () => {
-  const program = Effect.gen(function* () {
+  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     const directory = `${cwd}/.pi/cache/edges`;

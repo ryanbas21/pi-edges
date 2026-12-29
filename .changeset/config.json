@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "baseBranch": "main",
+  "access": "public",
+  "format": "auto",
+  "changelog": [
+    "@changesets/changelog-github",
+    {
+      "repo": "ryanbas21/pi-edges"
+    }
+  ],
+  "commit": true,
+  "ignore": [],
+  "fixed": [
+    [
+      "pi-edges"
+    ]
+  ],
+  "linked": [],
+  "updateInternalDependencies": "patch",
+  "stagedPublishing": true
+}

@@ -1,8 +1,8 @@
 import ts from "typescript";
-import { type Call, taint } from "./graph.ts";
-import { unresolved } from "./link.ts";
-import { type Export, type Import, namedExports, namedImports } from "./modules.ts";
-import { effectImports, isPure, rootName } from "./pure.ts";
+import { type Call, taint } from "./graph.js";
+import { unresolved } from "./link.js";
+import { type Export, type Import, namedExports, namedImports } from "./modules.js";
+import { effectImports, isPure, rootName } from "./pure.js";
 
 export const Category = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console", "unknown"] as const;
 export type Category = (typeof Category)[number];

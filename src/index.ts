@@ -3,10 +3,10 @@ import { NodeServices } from "@effect/platform-node";
 import { NodeCrypto } from "@effect/platform-node";
 import { Effect, Layer, ManagedRuntime, MutableHashMap, Option, Path, Schema } from "effect";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { makeCache } from "./cache.ts";
-import { newEdges, report } from "./core.ts";
-import { link } from "./link.ts";
-import { isSource, loadProject, type Snapshot } from "./project.ts";
+import { makeCache } from "./cache.js";
+import { newEdges, report } from "./core.js";
+import { link } from "./link.js";
+import { isSource, loadProject, type Snapshot } from "./project.js";
 
 const Target = Schema.Struct({ path: Schema.String });
 const Params = Schema.Struct({
@@ -22,11 +22,11 @@ const target = (tool: string, input: unknown) =>
     Option.filter((path) => isMutation(tool) && isSource(path)),
   );
 
-export default function (pi: ExtensionAPI) {
+export default function(pi: ExtensionAPI) {
   const runtime = ManagedRuntime.make(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest));
   const factsIn = Effect.runSync(makeCache);
 
-  const graphOf = Effect.fn("graphOf")(function* ({ files, packages }: Snapshot) {
+  const graphOf = Effect.fn("graphOf")(function*({ files, packages }: Snapshot) {
     const path = yield* Path.Path;
     return link(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages);
   });
@@ -42,7 +42,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_call", (event, ctx) =>
     runtime.runPromise(
-      Effect.gen(function* () {
+      Effect.gen(function*() {
         const file = target(event.toolName, event.input);
         if (Option.isNone(file)) return;
         MutableHashMap.set(baselines, event.toolCallId, yield* loadProject(ctx.cwd, factsIn));
@@ -52,7 +52,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_result", (event, ctx) =>
     runtime.runPromise(
-      Effect.gen(function* () {
+      Effect.gen(function*() {
         const before = MutableHashMap.get(baselines, event.toolCallId);
         MutableHashMap.remove(baselines, event.toolCallId);
         const file = target(event.toolName, event.input);
@@ -84,7 +84,7 @@ export default function (pi: ExtensionAPI) {
     description: "List side effects per function in TypeScript/JavaScript files, including ones inherited through local calls, relative imports and workspace packages (shown as `name()` or `path#name()`). [unknown] marks calls that could not be resolved. Syntactic only: an unlisted function is not proven pure.",
     parameters: Schema.toJsonSchemaDocument(Params).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
-      const program = Effect.gen(function* () {
+      const program = Effect.gen(function*() {
         const { paths } = yield* Schema.decodeUnknownEffect(Params)(params);
         const path = yield* Path.Path;
         const graph = yield* graphOf(yield* loadProject(ctx.cwd, factsIn));

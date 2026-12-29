@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { findEdges, newEdges } from "../src/core.ts";
+import { findEdges, newEdges } from "../src/core.js";
 
 const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${e.primitive}`);
 
