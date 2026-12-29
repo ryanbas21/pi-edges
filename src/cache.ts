@@ -90,7 +90,7 @@ export const makeCache = Effect.gen(function*() {
 
     const stored = yield* onDisk((store) => store.get(id)).pipe(
       Effect.flatMap((stored) =>
-        Option.isNone(stored) ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored.value),
+        stored === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored),
       ),
       Effect.tapError((error) => Effect.sync(() =>
         console.warn(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`),
