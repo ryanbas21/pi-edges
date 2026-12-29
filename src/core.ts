@@ -304,4 +304,4 @@ export const newEdges = (before: ReadonlyArray<Edge>, after: ReadonlyArray<Edge>
 };
 
 export const report = (path: string, edges: ReadonlyArray<Edge>): string =>
-  edges.map((e) => `${path}:${e.line} ${e.fn} -> ${e.primitive} [${e.category}]`).join("\n");
+  edges.map((e) => `${path}:${e.line} ${e.fn} -> ${e.primitive} [${e.category}/${e.confidence}]`).join("\n");
