@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import extension from "../src/index.ts";
+import extension from "../src/index.js";
 
 test("shell warns on a new effect and serves find_edges", async () => {
   const handlers: Record<string, any> = {};
@@ -22,7 +22,7 @@ test("an edit that taints a caller in another file is reported", async () => {
   const handlers: Record<string, any> = {};
   let tool: any;
   extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tool = t) } as any);
-  const program = Effect.gen(function* () {
+  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/db.ts`, "export const save = () => 1;");

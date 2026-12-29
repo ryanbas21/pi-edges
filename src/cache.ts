@@ -3,7 +3,7 @@ import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, Category } from "./core.ts";
+import { analyze, Category } from "./core.js";
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({

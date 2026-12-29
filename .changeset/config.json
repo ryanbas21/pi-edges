@@ -18,5 +18,5 @@
   ],
   "linked": [],
   "updateInternalDependencies": "patch",
-  "stagedPublishing": false
+  "stagedPublishing": true
 }
