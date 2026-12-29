@@ -3,14 +3,50 @@ name: Release
 on:
   push:
     branches: [main]
-concurrency: ${{ github.workflow }}-${{ github.ref }}
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+
+# Single release per branch; a release that is already publishing must not be
+# superseded by a branch update part-way through publishing.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# No top-level write permissions. Each job requests only what its own step does,
+# so GitHub Actions creating the version PR and npm trusted publishing cannot
+# affect one another.
+permissions: {}
+
 jobs:
-  release:
+  # Changesets handles two mutually exclusive states: unversioned changesets (a
+  # release PR is needed) or versioned-publishable packages (a release just got
+  # merged). Route once so neither job has to guess from git state.
+  select-mode:
+    name: Select release mode
     runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.select-mode.outputs.mode }}
+    permissions:
+      contents: read # to check out the repository (actions/checkout)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/setup@v1
+        with:
+          version: 12
+          runtime: node@24
+          cache: true
+      - id: select-mode
+        uses: changesets/action/select-mode@v2
+
+  # Opens or refreshes the "Version Packages" PR. Deliberately no id-token
+  # permission: versioning must not be able to obtain an npm OIDC identity.
+  version:
+    name: Create or update release pull request
+    if: needs.select-mode.outputs.mode == 'version'
+    needs: select-mode
+    runs-on: ubuntu-latest
+    permissions:
+      # Only the two capabilities the version action needs.
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/setup@v1
@@ -20,6 +56,28 @@ jobs:
           cache: true
       - run: pnpm run build
       - run: pnpm test
-      - uses: changesets/action@v2
+      - uses: changesets/action/version@v2
+
+  # Releasing contents (tags and GitHub Releases) and the npm OIDC token belong
+  # together here only, after a release commit reaches main. Pull-request write
+  # access is deliberately absent: publishing must not create PRs.
+  publish:
+    name: Publish packages to npm
+    if: needs.select-mode.outputs.mode == 'publish'
+    needs: select-mode
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to publish tags and releases (changesets/action)
+      id-token: write # for npm trusted publishing (changesets/action)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/setup@v1
         with:
-          publish-script: pnpm changeset publish
+          version: 12
+          runtime: node@24
+          cache: true
+      - run: pnpm run build
+      - run: pnpm test
+      - uses: changesets/action/publish@v2
+        with:
+          script: pnpm changeset publish

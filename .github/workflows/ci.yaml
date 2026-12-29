@@ -3,14 +3,23 @@ name: CI
 on:
   push:
     branches-ignore: [main]
+  pull_request:
 
 permissions:
   contents: read
+
 jobs:
+  # Plain pull_request, not pull_request_target. Fork PRs therefore get a
+  # read-only token and no repository secrets while their own code runs; this
+  # is why the comment job below explicitly skips forks instead of escalating
+  # the trigger to pull_request_target.
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Test the proposed change, not the base branch default checkout.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: pnpm/setup@v1
         with:
           version: 12
@@ -54,3 +63,37 @@ jobs:
           node dist/src/cli-main.js graph > /tmp/pi-edges.mmd
           grep -q '^flowchart LR' /tmp/pi-edges.mmd
       - run: pnpm test
+
+  # Non-blocking release feedback. The status tool inspects the PR diff to
+  # compute which releases merging this would produce; the comment tool writes
+  # it as one maintained comment. Fork PRs cannot be commented on with this
+  # token and are therefore skipped (never blocked).
+  #
+  # Threat-model note: the job checks out the PR's own scripts, so for PRs from
+  # within this repository it should be viewed as having the same trust level
+  # as the author's permission to write a branch. It cannot grant the job more
+  # than pull-requests: write. Migrating to pull_request_target to isolate that
+  # would allow fork comments but exposes a far more dangerous execution model
+  # unless every untrusted execution step is separately contained.
+  # github.head_ref is only set by pull_request events, so the push trigger
+  # cannot satisfy the condition either.
+  changeset-status:
+    name: Comment on release status
+    if: >-
+      github.head_ref != '' &&
+      github.event.pull_request.head.repo.fork == false
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read # for the PR-diff status calculation (changesets/action)
+      pull-requests: write # to create/update the comment (changesets/action)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Fetch both PR tips and all base refs into this temporary worktree.
+          fetch-depth: 0
+      - id: pr-status
+        uses: changesets/action/pr-status@v2
+      - uses: changesets/action/pr-comment@v2
+        with:
+          body: ${{ steps.pr-status.outputs.comment-body }}
