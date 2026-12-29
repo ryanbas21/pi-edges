@@ -3,12 +3,18 @@ import { NodeServices, NodeCrypto } from "@effect/platform-node";
 import { Effect, Layer, ManagedRuntime, Option, Path, Schema } from "effect";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { makeCache } from "./cache.js";
-import { newEdges, report } from "./core.js";
+import { Category, newEdges, report } from "./core.js";
+import { traceEffects } from "./trace.js";
 import { link } from "./link.js";
 import { loadProject, type Snapshot } from "./project.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
+});
+const TraceParams = Schema.Struct({
+  file: Schema.String.annotate({ description: "Source file containing the function" }),
+  fn: Schema.String.annotate({ description: "Function name as displayed by find_edges" }),
+  category: Schema.optionalKey(Schema.Literals(Category)),
 });
 
 // Pi's built-in edit/write tools are obvious mutations. Shell tools are included
@@ -192,6 +198,40 @@ export default function(pi: ExtensionAPI) {
       ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
       if (ctx.hasUI) ctx.ui.notify(output, "info");
       else console.log(output);
+    },
+  });
+
+  pi.registerTool({
+    name: "trace_effect",
+    label: "Trace effect",
+    description: "Trace how a function reaches each detected side effect through local calls, relative imports, barrel exports and workspace packages.",
+    parameters: Schema.toJsonSchemaDocument(TraceParams).schema,
+    execute(_id, params, signal, _onUpdate, ctx) {
+      const program = Effect.gen(function*() {
+        const { file, fn, category } = yield* Schema.decodeUnknownEffect(TraceParams)(params);
+        const path = yield* Path.Path;
+        const snapshot = yield* indexProject(ctx.cwd);
+        if (baselines.size === 0) currentSnapshot = snapshot;
+        const graph = yield* graphOf(snapshot);
+        const absolute = path.resolve(ctx.cwd, file);
+        const traces = traceEffects(graph, absolute, fn, category);
+        if (!traces.length) {
+          return {
+            content: [{ type: "text" as const, text: `${file}#${fn}: no detected effect trace` }],
+            details: { traces: [] },
+          };
+        }
+        const formatPath = (step: { file: string; fn: string; line: number }) =>
+          `${path.relative(ctx.cwd, step.file)}#${step.fn}:${step.line}`;
+        const lines = traces.map((trace) =>
+          `[${trace.category}] ${trace.steps.map(formatPath).join(" -> ")} -> ${trace.effect.primitive}:${trace.effect.line}`,
+        );
+        return {
+          content: [{ type: "text" as const, text: lines.join("\\n") }],
+          details: { traces },
+        };
+      }).pipe(Effect.tapError((error) => logFailure("trace_effect", error)));
+      return runtime.runPromise(program, { signal });
     },
   });
 

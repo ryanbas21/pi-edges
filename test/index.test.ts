@@ -100,3 +100,29 @@ test("edges command supports file lookup and refresh", async () => {
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
   await handlers.session_shutdown();
 });
+
+test("trace_effect tool explains cross-file call paths", async () => {
+  const handlers: Record<string, any> = {};
+  const tools: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: (tool: any) => (tools[tool.name] = tool),
+    registerCommand: () => undefined,
+  } as any);
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(`${cwd}/db.ts`, "export const save = () => fetch('/api');");
+    yield* fs.writeFileString(`${cwd}/app.ts`, "import { save } from './db.js'; export const handle = () => save();");
+    const result: any = yield* Effect.promise(() =>
+      tools.trace_effect.execute("trace-1", { file: "app.ts", fn: "handle" }, undefined, undefined, { cwd }),
+    );
+    expect(result.content[0].text).toContain("[network]");
+    expect(result.content[0].text).toContain("app.ts#handle:1");
+    expect(result.content[0].text).toContain("db.ts#save:1");
+    expect(result.content[0].text).toContain("fetch:1");
+    expect(result.details.traces).toHaveLength(1);
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+  await handlers.session_shutdown();
+});
