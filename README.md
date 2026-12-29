@@ -62,6 +62,33 @@ Use `/edges` inside Pi:
 
 The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
 
+## Custom effect registry
+
+Projects can add library-specific effect rules in `.pi/edges.json`. This lets pi-edges recognize effects from application infrastructure and third-party packages without changing the extension source.
+
+```json
+{
+  "effects": [
+    {
+      "module": "@prisma/client",
+      "imports": ["PrismaClient"],
+      "category": "storage"
+    },
+    {
+      "module": "@aws-sdk/client-s3",
+      "category": "network"
+    },
+    {
+      "module": "my-app/infrastructure",
+      "imports": ["EventBus"],
+      "category": "storage"
+    }
+  ]
+}
+```
+
+Each rule matches an exact module specifier. Omit `imports` to classify all value imports from that module; otherwise list the original exported names (before local aliases). Use `*` to classify a namespace import. Registry changes invalidate cached file facts automatically. Valid categories are `network`, `fs`, `process`, `clock`, `random`, `timer`, `storage`, `dom`, and `console`.
+
 ## What the analysis means
 
 This is a **static, syntactic architecture aid**, not a proof of purity or a security boundary.

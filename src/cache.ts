@@ -3,7 +3,15 @@ import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, Category } from "./core.js";
+import { analyze, Category, type EffectRule } from "./core.js";
+
+const Registry = Schema.fromJsonString(Schema.Struct({
+  effects: Schema.Array(Schema.Struct({
+    module: Schema.String,
+    imports: Schema.optionalKey(Schema.Array(Schema.String)),
+    category: Schema.Literals(Category),
+  })),
+}));
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
@@ -47,7 +55,19 @@ export const makeCache = Effect.gen(function*() {
     const path = yield* Path.Path;
     const absolute = path.resolve(cwd, file);
     const source = yield* fs.readFileString(absolute);
-    const key = `${yield* version}:${yield* sha256(source)}`;
+    const registryPath = path.join(cwd, ".pi", "edges.json");
+    const registryText = (yield* fs.exists(registryPath)) ? yield* fs.readFileString(registryPath) : "";
+    const registryHash = yield* sha256(registryText);
+    const registry: ReadonlyArray<EffectRule> = registryText
+      ? yield* Schema.decodeUnknownEffect(Registry)(registryText).pipe(
+          Effect.tapError((error) => Effect.sync(() =>
+            console.warn(`[pi-edges] invalid effect registry ${registryPath}; using built-in rules: ${String(error)}`),
+          )),
+          Effect.map((decoded) => decoded.effects),
+          Effect.orElseSucceed(() => []),
+        )
+      : [];
+    const key = `${yield* version}:${registryHash}:${yield* sha256(source)}`;
 
     const hot = MutableHashMap.get(memory, absolute);
     if (Option.isSome(hot) && hot.value.key === key) return hot.value.facts;
@@ -72,7 +92,7 @@ export const makeCache = Effect.gen(function*() {
       return stored.value.facts;
     }
 
-    const entry: typeof Entry.Type = { key, facts: analyze(absolute, source) };
+    const entry: typeof Entry.Type = { key, facts: analyze(absolute, source, registry) };
     MutableHashMap.set(memory, absolute, entry);
     yield* onDisk((store) =>
       store.set(".gitignore", "*\n").pipe(
