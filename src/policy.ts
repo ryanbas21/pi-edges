@@ -29,7 +29,7 @@ const glob = (pattern: string): RegExp => {
     } else if (char === "?") {
       source += "[^/]";
     } else {
-      source += char.replace(/[|\\{}()[\]^$+?.]/g, "\\\\$&");
+      source += char.replace(/[|\\{}()[\]^$+?.]/g, "\\"\\\\$&"");
     }
   }
   return new RegExp(`${source}$`);
