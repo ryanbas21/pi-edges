@@ -38,7 +38,8 @@ const RULES: ReadonlyMap<string, Category> = new Map([
   ...rules("module", "process", "child_process", "os", "worker_threads", "readline"),
   ...rules("module", "timer", "timers", "timers/promises"),
   ...rules("module", "random", "crypto"),
-  ...rules("module", "network", "net", "http", "https", "dns", "tls", "undici"),
+  ...rules("module", "network", "net", "http", "https", "dns", "tls", "undici", "axios", "got", "ky", "node-fetch", "cross-fetch", "graphql-request", "superagent", "@apollo/client"),
+  ...rules("module", "storage", "@prisma/client", "pg", "postgres", "mysql2", "mysql", "mongodb", "mongoose", "ioredis", "redis", "better-sqlite3", "sqlite3", "@elastic/elasticsearch"),
   ...rules("construct", "network", "WebSocket", "XMLHttpRequest", "EventSource"),
 ]);
 
@@ -52,7 +53,9 @@ const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule
     if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
     const specifier = s.moduleSpecifier.text;
     const custom = registry.find((rule) => rule.module === specifier);
-    const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ?? custom?.category;
+    const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ??
+      (specifier.startsWith("@aws-sdk/client-") || specifier.startsWith("@google-cloud/") ? "network" : undefined) ??
+      custom?.category;
     if (!category) continue;
     const allows = (name: string) => custom?.imports === undefined || custom.imports.includes(name);
     if (clause.name && allows("default")) names.set(clause.name.text, category);
