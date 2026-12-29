@@ -7,6 +7,8 @@ import { Category, newEdges, report } from "./core.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
 import { link, linkDetailed } from "./link.js";
+import { readProjectConfig } from "./config.js";
+import { checkBoundaries, formatBoundaryViolations } from "./policy.js";
 import { loadProject, type Snapshot } from "./project.js";
 
 const Params = Schema.Struct({
@@ -21,6 +23,7 @@ const ImpactParams = Schema.Struct({
   file: Schema.String.annotate({ description: "Source file containing the function" }),
   fn: Schema.String.annotate({ description: "Function name whose callers should be found" }),
 });
+const BoundaryParams = Schema.Struct({});
 
 // Pi's built-in edit/write tools are obvious mutations. Shell tools are included
 // because they can modify arbitrary files (patches, scripts, generators, git apply).
@@ -143,12 +146,21 @@ export default function(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("edges", {
-    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|file <path>]",
+    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|check|file <path>]",
     handler: async (args, ctx) => {
       const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
       const output = await runtime.runPromise(
         Effect.gen(function*() {
           const path = yield* Path.Path;
+          if (action === "check") {
+            const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
+            currentSnapshot = snapshot;
+            const config = yield* readProjectConfig(ctx.cwd);
+            const graph = yield* graphOf(snapshot);
+            const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
+            return formatBoundaryViolations(violations, config.boundaries.length);
+          }
+
           if (action === "refresh") {
             const snapshot = yield* indexProject(ctx.cwd);
             currentSnapshot = snapshot;
@@ -169,7 +181,7 @@ export default function(pi: ExtensionAPI) {
           }
 
           if (action !== "overview" && action !== "report") {
-            return "Usage: /edges [overview|report|refresh|file <path>]";
+            return "Usage: /edges [overview|report|refresh|check|file <path>]";
           }
 
           const files = [...graph.entries()].flatMap(([file, edges]) =>
@@ -203,6 +215,29 @@ export default function(pi: ExtensionAPI) {
       ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
       if (ctx.hasUI) ctx.ui.notify(output, "info");
       else console.log(output);
+    },
+  });
+
+  pi.registerTool({
+    name: "check_boundaries",
+    label: "Check boundaries",
+    description: "Evaluate the project's configured architectural boundary rules and report functions whose detected effects violate those rules.",
+    parameters: Schema.toJsonSchemaDocument(BoundaryParams).schema,
+    execute(_id, params, signal, _onUpdate, ctx) {
+      const program = Effect.gen(function*() {
+        yield* Schema.decodeUnknownEffect(BoundaryParams)(params);
+        const path = yield* Path.Path;
+        const snapshot = yield* indexProject(ctx.cwd);
+        if (baselines.size === 0) currentSnapshot = snapshot;
+        const config = yield* readProjectConfig(ctx.cwd);
+        const graph = yield* graphOf(snapshot);
+        const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
+        return {
+          content: [{ type: "text" as const, text: formatBoundaryViolations(violations, config.boundaries.length) }],
+          details: { rulesChecked: config.boundaries.length, violations },
+        };
+      }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
+      return runtime.runPromise(program, { signal });
     },
   });
 
