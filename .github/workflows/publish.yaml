@@ -21,3 +21,5 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - uses: changesets/action@v2
+        with:
+          publish-script: pnpm publish
