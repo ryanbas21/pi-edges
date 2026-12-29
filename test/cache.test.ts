@@ -47,7 +47,7 @@ test("invalidates cached facts when the custom effect registry changes", async (
     yield* fs.writeFileString(`${cwd}/a.ts`, 'import { connect } from "@acme/db"; export const run = () => connect();');
     const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map(edgesOf));
     expect((yield* run).map((edge) => edge.category)).toEqual(["unknown"]);
-    yield* fs.makeDirectory(`${cwd}/.pi`);
+    if (!(yield* fs.exists(`${cwd}/.pi`))) yield* fs.makeDirectory(`${cwd}/.pi`);
     yield* fs.writeFileString(`${cwd}/.pi/edges.json`, JSON.stringify({
       effects: [{ module: "@acme/db", imports: ["connect"], category: "storage" }],
     }));

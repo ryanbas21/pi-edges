@@ -89,13 +89,15 @@ export const makeCache = Effect.gen(function*() {
       );
 
     const stored = yield* onDisk((store) => store.get(id)).pipe(
-      Effect.flatMap((json) => Schema.decodeUnknownEffect(Entry)(json)),
+      Effect.flatMap((stored) =>
+        Option.isNone(stored) ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored.value),
+      ),
       Effect.tapError((error) => Effect.sync(() =>
         console.warn(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`),
       )),
       Effect.option,
     );
-    if (Option.isSome(stored) && stored.value.key === key) {
+    if (Option.isSome(stored) && stored.value !== null && stored.value.key === key) {
       MutableHashMap.set(memory, absolute, stored.value);
       return stored.value.facts;
     }
