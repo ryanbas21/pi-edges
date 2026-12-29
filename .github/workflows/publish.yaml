@@ -18,8 +18,8 @@ jobs:
           version: 12
           runtime: node@24
           cache: true
+      - run: pnpm run build
       - run: pnpm test
-      - run: pnpm build
       - uses: changesets/action@v2
         with:
           publish-script: pnpm changeset publish
