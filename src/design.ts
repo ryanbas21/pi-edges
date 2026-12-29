@@ -155,7 +155,7 @@ export const designNotes = (
 };
 
 /** One-line next step that names the files/functions to keep pure/effectful. */
-export const nextStepAdvice = (
+const nextStepAdvice = (
   candidates: ReadonlyArray<{ id: string; value: string }>,
   effectFiles: ReadonlyArray<string>,
 ): string => {
