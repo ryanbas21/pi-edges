@@ -6,8 +6,7 @@ import { makeCache } from "./cache.js";
 import { Category, newEdges, report } from "./core.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
-import { linkDetailed } from "./link.js";
-import { link } from "./link.js";
+import { link, linkDetailed } from "./link.js";
 import { loadProject, type Snapshot } from "./project.js";
 
 const Params = Schema.Struct({
@@ -240,7 +239,7 @@ export default function(pi: ExtensionAPI) {
           `Resolved callers (${result.callers.length}):`,
           ...callers,
           "Caller results include only statically resolved call sites.",
-        ].join("\\n");
+        ].join("\n");
         return {
           content: [{ type: "text" as const, text }],
           details: result,
