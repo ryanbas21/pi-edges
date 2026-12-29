@@ -26,3 +26,49 @@ test("respects gitignore, and walks everything outside git", async () => {
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });
+
+test("incremental refresh does not introduce an ignored source file", async () => {
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q"], { cwd }));
+    yield* fs.makeDirectory(`${cwd}/src`);
+    yield* fs.writeFileString(`${cwd}/.gitignore`, "**/*.local.ts\n");
+    yield* fs.writeFileString(`${cwd}/src/tracked.ts`, "");
+    yield* fs.writeFileString(`${cwd}/src/ignored.local.ts`, "");
+
+    const previous = yield* loadProject(cwd, factsIn);
+    expect(previous.files.size).toBe(1);
+    const refreshed = yield* refreshProject(cwd, previous, [`${cwd}/src/ignored.local.ts`], factsIn);
+    const rebuilt = yield* loadProject(cwd, factsIn);
+
+    expect([...refreshed.files.keys()].sort()).toEqual([...rebuilt.files.keys()].sort());
+    expect(path.relative(cwd, [...refreshed.files.keys()][0] ?? "")).toBe("src/tracked.ts");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+});
+
+test("incremental refresh reloads source eligibility after a gitignore change", async () => {
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q"], { cwd }));
+    yield* fs.makeDirectory(`${cwd}/src`);
+    yield* fs.writeFileString(`${cwd}/.gitignore`, "src/ignored.local.ts\n");
+    yield* fs.writeFileString(`${cwd}/src/tracked.ts`, "");
+    yield* fs.writeFileString(`${cwd}/src/ignored.local.ts`, "");
+
+    const previous = yield* loadProject(cwd, factsIn);
+    expect(previous.files.size).toBe(1);
+    yield* fs.writeFileString(`${cwd}/.gitignore`, "");
+    const refreshed = yield* refreshProject(cwd, previous, [`${cwd}/.gitignore`], factsIn);
+    const rebuilt = yield* loadProject(cwd, factsIn);
+
+    expect(refreshed.files.size).toBe(2);
+    expect([...refreshed.files.keys()].sort()).toEqual([...rebuilt.files.keys()].sort());
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+});
