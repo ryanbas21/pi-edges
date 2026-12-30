@@ -243,3 +243,19 @@ test.each([
   const source = readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
   expect(findEdges(name, source).filter((e) => e.fn === fn).map((e) => e.category)).toContain(category);
 });
+
+
+test("Effect namespace configuration and unknown members stay pure", () => {
+  const source = "import { Console, Random } from \"effect\"; export const f = () => { Console.layer; Console.withConsole; Console.someFutureMember; Random.layer; Random.withSeed; Random.someFutureMember; }";
+  expect(concrete(source)).toEqual([]);
+});
+
+test("recognizes explicitly supported Console and Random operations", () => {
+  const source = "import { Console, Random } from \"effect\"; export const f = () => { Console.log(\"hello\"); Console.logWarning(\"careful\"); Random.next; Random.nextInt; }";
+  expect(concrete(source)).toEqual([
+    ["Console.log", "console"],
+    ["Console.logWarning", "console"],
+    ["Random.next", "random"],
+    ["Random.nextInt", "random"],
+  ]);
+});
