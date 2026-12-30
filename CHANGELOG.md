@@ -1,5 +1,21 @@
 # pi-edges
 
+## 0.4.0
+
+### Minor Changes
+
+- [#44](https://github.com/ryanbas21/pi-edges/pull/44) [`d48a6f0`](https://github.com/ryanbas21/pi-edges/commit/d48a6f06c27b556f1f6ffa8d7174e9c0d4762a1b) Thanks [@ryanbas21](https://github.com/ryanbas21)! - See side effects in Effect code: `Console`, `Effect.log*`, `Effect.sleep`, `Clock`, `DateTime.now`, `Random`, `HttpClient` requests, and the `FileSystem`, `ChildProcessSpawner`, `Stdio`, `Terminal`, `HttpClient` and `KeyValueStore` services. Calls on the `Path` service are no longer reported as unresolved.
+
+### Patch Changes
+
+- [#43](https://github.com/ryanbas21/pi-edges/pull/43) [`27755fc`](https://github.com/ryanbas21/pi-edges/commit/27755fcee7ff036611dc167a428f819209535fd7) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Detect effects reached through `require()` and dynamic `import()`, `process.stdout`/`stderr`/`stdin`, and `process.cwd`/`chdir`/`argv`/`kill`/`exitCode`.
+
+- [#40](https://github.com/ryanbas21/pi-edges/pull/40) [`1c9bf2e`](https://github.com/ryanbas21/pi-edges/commit/1c9bf2e657edb4ce7145dca4cdc3e690d3d4d1d5) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Stop appending a nudge to the system prompt on turns that look like implementation work, which changed the prompt between turns and likely defeated prompt caching. The same guidance is already in `find_edges`' static prompt guidelines.
+
+- [#37](https://github.com/ryanbas21/pi-edges/pull/37) [`78bffda`](https://github.com/ryanbas21/pi-edges/commit/78bffda3f3707a15c57539b3d9ef18328c77c696) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Fix inaccurate design notes. `new Date()` and same-file inherited effects are now described correctly, callers are no longer told to inject values they never read, and files with unresolved calls are reported as "purity unknown" instead of pure.
+
+- [#42](https://github.com/ryanbas21/pi-edges/pull/42) [`98522aa`](https://github.com/ryanbas21/pi-edges/commit/98522aaa3b8cd358453bff08a55e9e0fab07f563) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Keep the constructor flag in cached facts, and stop losing effects through `new` on imported functions and on constructors that only call helpers.
+
 ## 0.3.0
 
 ### Minor Changes
