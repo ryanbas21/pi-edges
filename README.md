@@ -63,6 +63,17 @@ In Effect code, `Console`, `Effect.log*`, `Effect.sleep`, `Clock`, `DateTime.now
 
 Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints.
 
+
+### Effect library recognition details
+
+Effect-library recognition is based on imported module names and syntax, not inferred runtime types. Namespace imports from the root `effect` package are supported (for example, `import * as Effect from "effect"`). The analyzer recognizes selected effect-producing members, including `Effect.sleep`, `Effect.log*`, the listed `Console` logging operations, `Random` generation/shuffle operations, clock operations, and HTTP client request operations. Configuration and layer members such as `Console.layer`, `Console.withConsole`, `Random.layer`, and `Random.withSeed` are not treated as effects merely because they belong to those namespaces.
+
+For Effect services, a tag reference alone is not evidence of acquisition. The analyzer recognizes supported service-acquisition forms, including yielded service tags and service tags piped into an Effect before yielding. Supported service capabilities include filesystem, child-process/stdio, terminal, HTTP client, and key-value storage services. Calls through arbitrary service values or custom service APIs are not inferred as effects unless another recognized rule applies.
+
+### Module loading and process/stream behavior
+
+Static imports, literal `require("...")` calls, and literal dynamic `import("...")` calls can contribute module-based effect recognition. A lexically shadowed `require` is not treated as Node's module loader. Process-related recognition includes supported process and child-process APIs, including recognized stream-related operations; it is still syntax- and API-pattern-based rather than a general model of arbitrary stream pipelines.
+
 ## How to use it
 
 The `find_edges` tool is available to the agent. Pass the source paths to inspect:
