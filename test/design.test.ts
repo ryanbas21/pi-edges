@@ -172,6 +172,6 @@ test("the bundled skill teaches narrow file and function scopes", async () => {
   expect(skill).toContain("Do not pass the repository root");
   expect(skill).toContain("directory-wide glob");
   expect(skill).toContain("one specific function");
-  expect(skill).toContain("whole graph");
+  expect(skill).toContain("full graph");
   expect(skill).toContain("working hypothesis");
 });
