@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { expect, test } from "vitest";
+import { findEdges } from "../src/core.js";
 import extension from "../src/index.js";
 import { designNotes, designNotesFor, implementationPromptNudge } from "../src/design.js";
 
@@ -37,7 +38,7 @@ test("design notes separate effect-free functions from the edges they inherit fr
       { fn: "helper", primitive: "fetch", category: "network", confidence: "high", line: 1 },
       { fn: "label", primitive: "mystery()", category: "unknown", confidence: "low", line: 2 },
       { fn: "label", primitive: "Date.now", category: "clock", confidence: "high", line: 3 },
-      { fn: "handle", primitive: "db.ts#save()", category: "fs", confidence: "high", line: 5 },
+      { fn: "handle", primitive: "db.ts#save()", category: "fs", confidence: "medium", line: 5 },
     ],
   }]);
   expect(notes).toContain("app.ts#label (clock — pass `now` in");
@@ -61,9 +62,36 @@ test("design notes combine core candidates and edges across files and ignore unr
   const notes = designNotes(["pure.ts", "io.ts", "missing.ts"], (file) =>
     file === "missing.ts" ? undefined : file === "pure.ts" ? [] : [{ fn: "save", primitive: "writeFile", category: "fs", confidence: "high", line: 3 }]);
   expect(notes).toContain("missing.ts: not indexed");
-  expect(notes).toContain("pure.ts: keep this file effect-free; pass values in");
+  expect(notes).toContain("pure.ts: no effects detected; candidate pure/core module. Keep it effect-free");
   expect(notes).toContain("io.ts [fs]: io.ts#save");
   expect(notes.indexOf("Pure/core candidates")).toBeLessThan(notes.indexOf("Existing effect edges"));
+});
+
+const notesFor = (source: string) => designNotes(["a.ts"], () => findEdges("a.ts", source));
+
+test("`new Date()` is reported as a direct effect, not an empty one", () => {
+  const notes = notesFor("export const now = () => new Date()");
+  expect(notes).toContain("a.ts#now — reaches clock through new Date()");
+  expect(notes).toContain("a.ts#now (clock — pass `now` in to make it pure)");
+});
+
+test("a same-file caller inherits the effect and is not told to inject it", () => {
+  const notes = notesFor("const stamp = () => Date.now()\nexport const run = () => stamp()");
+  expect(notes).toContain("a.ts#run currently uses clock effects via stamp()");
+  expect(notes).not.toContain("a.ts#run (clock");
+  expect(notes).not.toContain("a.ts#run pure");
+});
+
+test("unresolved calls are never presented as pure", () => {
+  const notes = notesFor("export const w = (fs: any) => fs.writeFileString('a', 'b')");
+  expect(notes).toContain("a.ts: purity unknown");
+  expect(notes).not.toContain("candidate pure/core");
+  expect(notes).not.toContain("Keep it effect-free");
+
+  const mixed = notesFor("export const w = (db: any) => db.save(Date.now())");
+  expect(mixed).toContain("pass `now` in)");
+  expect(mixed).not.toContain("to make it pure");
+  expect(mixed).not.toContain("pure by passing");
 });
 
 test("the before_agent_start nudge triggers on implementation work in TS/JS only", () => {
