@@ -24,8 +24,6 @@ export const effectModules = (file: ts.SourceFile): EffectModules =>
 
 const only = (category: Category, ...members: string[]) => (member: string) =>
   members.includes(member) ? category : undefined;
-const only = (category: Category, ...members: string[]) => (member: string) =>
-  members.includes(member) ? category : undefined;
 
 // Members that perform an effect when the resulting Effect runs.
 const MEMBERS: Record<string, (member: string) => Category | undefined> = {
