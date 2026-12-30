@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { analyze, edgesOf, findEdges, newEdges } from "../src/core.js";
 
@@ -187,4 +188,48 @@ test("does not treat a shadowed require as the Node module loader", () => {
 test("a parameter or unrelated module does not pick up a loaded module's effects", () => {
   expect(concrete("const cp = require('child_process'); export const f = (cp: any) => cp.execSync('ls')")).toEqual([]);
   expect(concrete("export const f = () => { const x = require('./pure.js'); x.run() }")).toEqual([]);
+});
+
+const inEffect = (body: string, imports = "Clock, Console, DateTime, Effect, FileSystem, Path, Random") =>
+  concrete(`import { ${imports} } from 'effect'; export const f = Effect.gen(function*() { ${body} })`);
+
+test.each([
+  ["Console", "yield* Console.log('x')", "Console.log", "console"],
+  ["Effect logging", "yield* Effect.logWarning('x')", "Effect.logWarning", "console"],
+  ["Clock", "yield* Clock.currentTimeMillis", "Clock.currentTimeMillis", "clock"],
+  ["DateTime", "yield* DateTime.now", "DateTime.now", "clock"],
+  ["Random", "yield* Random.next", "Random.next", "random"],
+  ["sleep", "yield* Effect.sleep('1 second')", "Effect.sleep", "timer"],
+  ["a FileSystem service call", "const fs = yield* FileSystem.FileSystem; yield* fs.writeFileString('a', 'b')", "fs.writeFileString", "fs"],
+  ["asking for a service", "yield* FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.exists('a')))", "FileSystem.FileSystem", "fs"],
+])("sees Effect's %s", (_, body, primitive, category) => {
+  expect(inEffect(body)).toContainEqual([primitive, category]);
+});
+
+test("follows renamed and namespace imports of Effect modules", () => {
+  expect(concrete("import { Console as Out } from 'effect'; export const f = () => Out.log('x')")).toEqual([["Out.log", "console"]]);
+  expect(concrete("import * as FS from 'effect/FileSystem'; import { Effect } from 'effect'; export const f = Effect.gen(function*() { yield* FS.FileSystem })"))
+    .toEqual([["FS.FileSystem", "fs"]]);
+});
+
+test("Effect's pure parts stay pure", () => {
+  const source = "import { Effect, Path } from 'effect'; export const f = Effect.gen(function*() { const path = yield* Path.Path; return yield* Effect.succeed(path.resolve('a')) })";
+  expect(findEdges("a.ts", source)).toEqual([]);
+});
+
+test("a same-named object that is not from Effect is left alone", () => {
+  expect(concrete("import { Console } from './mine.js'; export const f = () => Console.log('x')")).toEqual([]);
+});
+
+// The analyzer has to see its own shell.
+test.each([
+  ["project.ts", "readPackage", "fs"],
+  ["project.ts", "readPackage", "console"],
+  ["project.ts", "sourceFiles", "fs"],
+  ["project.ts", "gitFiles", "process"],
+  ["cache.ts", "analyzerVersion", "fs"],
+  ["cache.ts", "makeCache", "fs"],
+])("finds in its own %s that %s reaches %s", (name, fn, category) => {
+  const source = readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
+  expect(findEdges(name, source).filter((e) => e.fn === fn).map((e) => e.category)).toContain(category);
 });

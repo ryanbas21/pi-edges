@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { boundCategory, loadedModule, type Source } from "./bindings.js";
+import { boundValue, loadedModule, type Source } from "./bindings.js";
+import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "./effect-library.js";
 import { type Call, taint } from "./graph.js";
 import { unresolved } from "./link.js";
 import { type Export, type Import, namedExports, namedImports } from "./modules.js";
@@ -59,10 +60,12 @@ const moduleRule = (specifier: string, registry: ReadonlyArray<EffectRule>) => {
   };
 };
 
-// `require("fs")` and `await import("fs")` hand out the same effects a static import does.
-const loadedSource = (registry: ReadonlyArray<EffectRule>): Source => (expression) => {
+// Values that carry effects: `require("fs")`, `await import("fs")` and Effect services.
+const effectSource = (registry: ReadonlyArray<EffectRule>, modules: EffectModules): Source => (expression) => {
   const specifier = loadedModule(expression);
-  return specifier === undefined ? undefined : moduleRule(specifier, registry)?.category;
+  return specifier === undefined
+    ? serviceCategory(expression, modules)
+    : moduleRule(specifier, registry)?.category;
 };
 
 const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
@@ -180,8 +183,11 @@ const propertyCategory = (full: string, importedCategory: Category | undefined):
   return importedCategory;
 };
 
-const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source): Match | undefined => {
+const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source, modules: EffectModules): Match | undefined => {
   if (ts.isPropertyAccessExpression(node)) {
+    // Checked before the parent: `FileSystem.FileSystem.pipe(...)` still asks for the service.
+    const fromEffect = effectMember(node, modules);
+    if (fromEffect) return match(node.getText(file), fromEffect);
     if (ts.isPropertyAccessExpression(node.parent)) return undefined;
     const raw = node.getText(file);
     const full = raw.replace(/^(?:globalThis|window)\./, "");
@@ -190,7 +196,8 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
     // `require("fs").readFileSync` has no name to look up.
     const inline = source(node.expression);
     if (inline) return match(full.replace(/\s+/g, ""), inline);
-    const bound = boundCategory(root, node, source);
+    // Only a plain dotted name: in `fs.stat(x).pipe` the effect is `fs.stat`.
+    const bound = /^[\w$.?]+$/.test(full) ? boundValue(root, node, source) : undefined;
     if (bound) return match(full, bound);
     const importedCategory = imported.get(root);
     if (!importedCategory && isShadowed(root, node)) return undefined;
@@ -202,7 +209,7 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
     if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
     const root = callee.split(".")[0]!;
     // A destructured `const { execSync } = require("child_process")`.
-    const bound = ts.isIdentifier(node.expression) ? boundCategory(root, node, source) : undefined;
+    const bound = ts.isIdentifier(node.expression) ? boundValue(root, node, source) : undefined;
     if (bound) return match(callee, bound);
     const importedCategory = imported.get(root);
     if (importedCategory ? isShadowed(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
@@ -214,7 +221,7 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
   }
   if (ts.isNewExpression(node)) {
     const name = node.expression.getText(file);
-    const bound = boundCategory(name, node, source);
+    const bound = boundValue(name, node, source);
     const importedCategory = bound ?? imported.get(name);
     if (!bound && isShadowed(name, node)) return undefined;
     const category = RULES.get(`construct:${name}`) ?? importedCategory;
@@ -325,7 +332,8 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const imported = importedEffects(file, registry);
   const effect = effectImports(file);
-  const loaded = loadedSource(registry);
+  const modules = effectModules(file);
+  const sources = effectSource(registry, modules);
   const visits = Array.from(walk(file, file));
   const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 
@@ -338,7 +346,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   }
 
   const direct = visits.flatMap(({ node, scope }) => {
-    const found = matchNode(node, file, imported, loaded);
+    const found = matchNode(node, file, imported, sources, modules);
     return found ? [{ fn: qualified(scope), ...found, line: lineOf(node) }] : [];
   });
   const calls: Call[] = visits.flatMap(({ node, scope }) =>
@@ -365,8 +373,8 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     const callee = node.expression;
     const known =
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
-      matchNode(node, file, imported, loaded) || matchNode(callee, file, imported, loaded) || loaded(node) !== undefined ||
-      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
+      matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
+      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const primitive = `${callee.getText(file).replace(/\s+/g, "").slice(0, 40)}()`;
     return [{ fn: qualified(scope), primitive, category: "unknown", confidence: "low", line: lineOf(node) }];

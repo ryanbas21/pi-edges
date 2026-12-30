@@ -57,6 +57,10 @@ The analyzer currently recognizes these effect categories:
 | `console` | console access |
 | `unknown` | calls the syntactic analyzer cannot confidently classify |
 
+`require()` and dynamic `import()` of a recognized module count the same as a static import.
+
+In Effect code, `Console`, `Effect.log*`, `Effect.sleep`, `Clock`, `DateTime.now`, `Random` and `HttpClient` requests are effects, and so is asking for the `FileSystem`, `ChildProcessSpawner`, `Stdio`, `Terminal`, `HttpClient` or `KeyValueStore` service. Calls on your own services, and on a service received as a parameter, are still `unknown`.
+
 Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints.
 
 ## How to use it

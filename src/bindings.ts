@@ -2,8 +2,8 @@
 import ts from "typescript";
 import type { Category } from "./core.js";
 
-/** The category of a value produced by an expression, if it is a known source of effects. */
-export type Source = (expression: ts.Expression) => Category | undefined;
+/** What an expression produces, if it is a known kind of value: by default an effect category. */
+export type Source<A = Category> = (expression: ts.Expression) => A | undefined;
 
 /** Strip the wrappers that do not change which value an expression produces. */
 const unwrap = (expression: ts.Expression): ts.Expression =>
@@ -66,8 +66,8 @@ const declarationOf = (name: string, from: ts.Node): ts.VariableDeclaration | "o
   return undefined;
 };
 
-/** The effect category of `name` at `from`, when it was initialized from a source of effects. */
-export const boundCategory = (name: string, from: ts.Node, source: Source): Category | undefined => {
+/** What `name` holds at `from`, according to the expression it was initialized with. */
+export const boundValue = <A = Category>(name: string, from: ts.Node, source: Source<A>): A | undefined => {
   const declaration = declarationOf(name, from);
   return declaration && declaration !== "other" && declaration.initializer
     ? source(declaration.initializer)
