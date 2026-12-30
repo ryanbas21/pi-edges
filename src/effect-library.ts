@@ -60,7 +60,18 @@ export const effectMember = (expression: ts.Expression, modules: EffectModules):
   const found = moduleMember(expression, modules);
   if (!found) return undefined;
   const [module, member] = found;
-  return MEMBERS[module]?.(member);
+  const operation = MEMBERS[module]?.(member);
+  if (operation) return operation;
+
+  // A service tag is effectful when used as the receiver of `.pipe(...)`.
+  // Keep the reported primitive at the tag itself, not the whole pipeline.
+  const parent = expression.parent;
+  if (SERVICES[module] && ts.isPropertyAccessExpression(parent) &&
+    parent.expression === expression && parent.name.text === "pipe" &&
+    ts.isCallExpression(parent.parent) && parent.parent.expression === parent) {
+    return SERVICES[module];
+  }
+  return undefined;
 };
 
 /** The service tag acquired by `yield* Module.Module`. */
