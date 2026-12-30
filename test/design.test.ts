@@ -169,9 +169,9 @@ test("model guidance prefers narrow file/function scopes over repository-wide ou
 test("the bundled skill teaches narrow file and function scopes", async () => {
   const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../skills/edges-first-design/SKILL.md", import.meta.url), "utf8");
-  expect(skill).toContain("on only the files that own the change");
-  expect(skill).toContain("repository root");
-  expect(skill).toContain("large");
-  expect(skill).toContain("one function");
-  expect(skill).toContain("whole call graph");
+  expect(skill).toContain("Do not pass the repository root");
+  expect(skill).toContain("directory-wide glob");
+  expect(skill).toContain("one specific function");
+  expect(skill).toContain("full graph");
+  expect(skill).toContain("working hypothesis");
 });
