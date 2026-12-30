@@ -12,12 +12,37 @@ const unwrap = (expression: ts.Expression): ts.Expression =>
     ? unwrap(expression.expression)
     : expression;
 
+/** Whether a lexical declaration hides Node's require binding at this call site. */
+const shadowsRequire = (from: ts.Node): boolean => {
+  for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
+    if (ts.isFunctionLike(scope) && scope.parameters.some((parameter) => names(parameter.name).includes("require")))
+      return true;
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope) && !ts.isModuleBlock(scope)) continue;
+    for (const statement of scope.statements) {
+      if (ts.isVariableStatement(statement) &&
+        statement.declarationList.declarations.some((declaration) => names(declaration.name).includes("require")))
+        return true;
+      if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name?.text === "require")
+        return true;
+      if (ts.isImportDeclaration(statement)) {
+        const clause = statement.importClause;
+        const bindings = clause?.namedBindings;
+        if (clause?.name?.text === "require" ||
+          (bindings && ts.isNamespaceImport(bindings) && bindings.name.text === "require") ||
+          (bindings && ts.isNamedImports(bindings) && bindings.elements.some((element) => element.name.text === "require")))
+          return true;
+      }
+    }
+  }
+  return false;
+};
+
 /** The module named by `require("x")` or `import("x")`. */
 export const loadedModule = (expression: ts.Expression): string | undefined => {
   const call = unwrap(expression);
   if (!ts.isCallExpression(call)) return undefined;
   const loads = call.expression.kind === ts.SyntaxKind.ImportKeyword ||
-    (ts.isIdentifier(call.expression) && call.expression.text === "require");
+    (ts.isIdentifier(call.expression) && call.expression.text === "require" && !shadowsRequire(call));
   const [specifier] = call.arguments;
   return loads && specifier && ts.isStringLiteralLike(specifier) ? specifier.text : undefined;
 };
