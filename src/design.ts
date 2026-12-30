@@ -192,24 +192,3 @@ export const mutationAdvice = (files: ReadonlyArray<string>): string => {
   const { shown, rest } = cap(files, 5);
   return `Design: run find_edges on ${shown.join(", ")}${rest ? ` (+${rest} more files)` : ""} to pick the owning module, then move each effect to a shell module and pass values in.`;
 };
-
-/**
- * Whether a user prompt looks like TS/JS implementation work. Heuristic, not
- * semantic: a change verb plus a code signal, and neither an explanation-only
- * question nor a diagram/export request. Pure and cheap so it can run on every
- * before_agent_start without adding latency or tokens to non-code prompts.
- */
-export const implementationPromptNudge = (prompt: string): string | undefined => {
-  const lower = prompt.toLowerCase();
-  const explanationOnly = /^\s*(why|how|what|explain|show|describe|when|where|does|is it|should i|can you explain)\b/;
-  const diagramRequest = /\b(export_graph|diagram|mermaid|flowchart|graph)\b/;
-  const changeVerb = /\b(implement|add|create|build|refactor|fix|rewrite|update|change|remove|move|split|extract|introduce|migrate)\b/;
-  const codeSignal = /\b(typescript|javascript|\.tsx?|\.jsx?|packages\/|src\/|\bparser\b|\bserver\b|\bclient\b|\broute\b|\bmiddleware\b|\bservice\b|\bcache\b|\bretry\b|\btoken\b|\bhook\b|\bcomponent\b|\bfunction\b|\bmodule\b|\bendpoint\b|\bclass\b|\bpackage\b|\bapi\b|\butil\w*\b)/;
-  if (explanationOnly.test(lower) || diagramRequest.test(lower)) return undefined;
-  if (!changeVerb.test(lower) || !codeSignal.test(lower)) return undefined;
-  return [
-    "pi-edges: run find_edges on only the target files before designing the change, not the whole repository.",
-    "Keep analysis narrow rather than repository-wide; use single-function traces only for a named seam.",
-    "Place new effects at existing edges and keep effect-free functions pure.",
-  ].join(" ");
-};

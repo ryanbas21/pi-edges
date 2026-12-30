@@ -12,7 +12,7 @@ import { readProjectConfig } from "./config.js";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { loadProject, refreshProject, type Snapshot } from "./project.js";
-import { designNotes, implementationPromptNudge, mutationAdvice } from "./design.js";
+import { designNotes, mutationAdvice } from "./design.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -81,18 +81,6 @@ export default function(pi: ExtensionAPI) {
     baselines.clear();
     currentSnapshot = undefined;
     return runtime.dispose();
-  });
-
-  // Inject a one-line nudge into the system prompt only when the user prompt
-  // looks like TS/JS implementation work. Handlers must return the modified
-  // prompt; undefined preserves the previous handler's result.
-  pi.on("before_agent_start", (event, _ctx) => {
-    if (event.messageType !== "user") return undefined;
-    const nudge = implementationPromptNudge(event.prompt);
-    if (!nudge) return undefined;
-    return {
-      systemPrompt: `${event.systemPrompt}\n\n${nudge}`,
-    };
   });
 
   pi.on("session_start", (_event, ctx) => {

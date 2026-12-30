@@ -3,7 +3,7 @@ import { Effect, FileSystem } from "effect";
 import { expect, test } from "vitest";
 import { findEdges } from "../src/core.js";
 import extension from "../src/index.js";
-import { designNotes, designNotesFor, implementationPromptNudge } from "../src/design.js";
+import { designNotes, designNotesFor } from "../src/design.js";
 
 // Test doubles follow the repo's existing pattern (see test/index.test.ts):
 // structural `Record<string, any>` mocks for Pi's ~100-method ExtensionAPI.
@@ -94,15 +94,6 @@ test("unresolved calls are never presented as pure", () => {
   expect(mixed).not.toContain("pure by passing");
 });
 
-test("the before_agent_start nudge triggers on implementation work in TS/JS only", () => {
-  expect(implementationPromptNudge("Add token refresh to packages/oidc-client")).toContain("find_edges");
-  expect(implementationPromptNudge("Fix the retry bug in src/retry.ts")).toContain("find_edges");
-  expect(implementationPromptNudge("Refactor the parser")).toContain("find_edges");
-  expect(implementationPromptNudge("Export the graph as a diagram")).toBeUndefined();
-  expect(implementationPromptNudge("Why is Date.now impure?")).toBeUndefined();
-  expect(implementationPromptNudge("Convert these notes to markdown")).toBeUndefined();
-});
-
 test("planning tools come first, with when/why descriptions and find_edges guidelines", () => {
   const { tools } = recordExtension();
   expect(Object.keys(tools)).toEqual(["find_edges", "trace_effect", "impact_analysis", "check_boundaries", "export_graph"]);
@@ -154,17 +145,10 @@ test("find_edges returns design notes, boundary violations point to owning modul
   await handlers.session_shutdown();
 });
 
-test("implementation prompts get a find_edges line appended to the system prompt", async () => {
+test("the system prompt is never rewritten per turn", async () => {
   const { handlers } = recordExtension();
-  const design = await handlers.before_agent_start({ messageType: "user", prompt: "Implement caching in src/cache.ts", systemPrompt: "base prompt" }, {});
-  expect(design.systemPrompt.startsWith("base prompt")).toBe(true);
-  expect(design.systemPrompt).toContain("pi-edges:");
-  expect(design.systemPrompt).toContain("only the target files");
-  expect(design.systemPrompt).toContain("rather than repository-wide");
-  const question = await handlers.before_agent_start({ messageType: "user", prompt: "What does the export_graph diagram show?", systemPrompt: "base prompt" }, {});
-  expect(question).toBeUndefined();
-  const custom = await handlers.before_agent_start({ messageType: "custom", message: { content: [] }, systemPrompt: "base prompt" }, {});
-  expect(custom).toBeUndefined();
+  // Guidance lives in the static tool definitions, so the prompt prefix stays cacheable.
+  expect(handlers.before_agent_start).toBeUndefined();
   await handlers.session_shutdown();
 });
 
