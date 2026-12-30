@@ -57,20 +57,30 @@ The analyzer currently recognizes these effect categories:
 | `storage` | browser storage APIs |
 | `dom` | browser document, navigator and location APIs |
 | `console` | console access |
+| `run` | `Effect.run*`, `ManagedRuntime` runs, `runMain` |
 | `unknown` | calls the syntactic analyzer cannot confidently classify |
 
 `require()` and dynamic `import()` of a recognized module count the same as a static import.
 
-In Effect code, `Console`, `Effect.log*`, `Effect.sleep`, `Clock`, `DateTime.now`, `Random` and `HttpClient` requests are effects, and so is asking for the `FileSystem`, `ChildProcessSpawner`, `Stdio`, `Terminal`, `HttpClient` or `KeyValueStore` service. Calls on your own services, and on a service received as a parameter, are still `unknown`.
+### Edges in Effect code
+
+An Effect value only describes work, so the edge is where it is run: `Effect.run*` (such as `runPromise`, `runSync` and `runFork`), `run*` on a `ManagedRuntime`, and `runMain`.
+
+Raw side effects in plain code are edges too, because they execute without any run:
+
+```ts
+const save = (id: string) => {
+  console.log("saving", id) // edge: runs as soon as save(id) is called
+  return Effect.log("saved") // not an edge: only a description
+}
+```
+
+Using `Console`, `Clock`, `Random` or a service inside an Effect is not an edge, and neither is forking within a program (`forkChild`, `forkScoped`). A raw `console.log` inside `Effect.gen` is also not a misplaced edge: it waits for the run. It does bypass Effect's services, which is a job for a linter.
+
+These are reported in the `run` category. Recognition is syntactic: a `ManagedRuntime` is only recognized when it is created with `ManagedRuntime.make` in the same file, so an imported runtime stays `unknown`. Every callback passed to an Effect module is treated as deferred.
 
 Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints.
 
-
-### Effect library recognition details
-
-Effect-library recognition is based on imported module names and syntax, not inferred runtime types. Namespace imports from the root `effect` package are supported (for example, `import * as Effect from "effect"`). The analyzer recognizes selected effect-producing members, including `Effect.sleep`, `Effect.log*`, the listed `Console` logging operations, `Random` generation/shuffle operations, clock operations, and HTTP client request operations. Configuration and layer members such as `Console.layer`, `Console.withConsole`, `Random.layer`, and `Random.withSeed` are not treated as effects merely because they belong to those namespaces.
-
-For Effect services, a tag reference alone is not evidence of acquisition. The analyzer recognizes supported service-acquisition forms, including yielded service tags and service tags piped into an Effect before yielding. Supported service capabilities include filesystem, child-process/stdio, terminal, HTTP client, and key-value storage services. Calls through arbitrary service values or custom service APIs are not inferred as effects unless another recognized rule applies.
 
 ### Module loading and process/stream behavior
 
