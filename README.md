@@ -4,7 +4,7 @@
 
 It is a Pi coding-agent extension: the agent can ask where effects live, and the extension can point out when a change moves I/O or other runtime effects deeper into business logic.
 
-Its primary job is to **help an agent understand the architecture before it changes code**. During planning, an agent should use a small, targeted analysis of the files involved to identify the functional core, the imperative shell, where effects and mutations originate, and how those effects reach the proposed change. That gives the agent enough context to choose the right seam without first exploring the whole repository or building a full dependency graph.
+Its primary job is to **help an agent understand the architecture before it changes code**. During planning, an agent should use a small, targeted analysis of the files involved to identify the functional core, the imperative shell, where effects and mutations originate, and how those effects reach the proposed change. That gives the agent enough context to choose the right seam without first exploring the whole repository or building a full dependency graph. Treat the resulting core/shell map as a working hypothesis: a clean result means no recognized effects were found in the analyzed scope, not that arbitrary behavior has been proven pure. Inspect unresolved calls and injected dependencies that could change the design decision.
 
 ## Install
 
