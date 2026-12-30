@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Layer, ManagedRuntime } from "effect";
 import { Command } from "effect/cli";
 import { cliCommand } from "./cli.js";
+import { EdgeProject } from "./service.js";
 
-const runtime = ManagedRuntime.make(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest));
+const runtime = ManagedRuntime.make(
+  EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))),
+);
 const program = Command.runWith(cliCommand, { version: "0.0.0" })(process.argv.slice(2));
 
 try {
