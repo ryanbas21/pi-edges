@@ -212,6 +212,16 @@ test("follows renamed and namespace imports of Effect modules", () => {
     .toEqual([["FS.FileSystem", "fs"]]);
 });
 
+test("recognizes Effect namespace imports from the root package", () => {
+  expect(concrete("import * as E from 'effect'; export const f = () => E.sleep('1 second')"))
+    .toEqual([["E.sleep", "timer"]]);
+});
+
+test("does not classify a service tag reference unless it is acquired", () => {
+  expect(concrete("import { FileSystem } from 'effect'; export const tag = FileSystem.FileSystem")).toEqual([]);
+  expect(inEffect("yield* FileSystem.FileSystem")).toContainEqual(["FileSystem.FileSystem", "fs"]);
+});
+
 test("Effect's pure parts stay pure", () => {
   const source = "import { Effect, Path } from 'effect'; export const f = Effect.gen(function*() { const path = yield* Path.Path; return yield* Effect.succeed(path.resolve('a')) })";
   expect(findEdges("a.ts", source)).toEqual([]);
