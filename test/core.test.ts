@@ -178,6 +178,12 @@ test.each([
   expect(concrete(`export const f = ${body}`)).toContainEqual([primitive, category]);
 });
 
+test("does not treat a shadowed require as the Node module loader", () => {
+  expect(concrete("export const f = (require: (name: string) => unknown) => require('fs')")).toEqual([]);
+  expect(concrete("export const f = () => { const require = (name: string) => name; return require('fs') }")).toEqual([]);
+  expect(concrete("function require(name: string) { return name } export const f = () => require('fs')")).toEqual([]);
+});
+
 test("a parameter or unrelated module does not pick up a loaded module's effects", () => {
   expect(concrete("const cp = require('child_process'); export const f = (cp: any) => cp.execSync('ls')")).toEqual([]);
   expect(concrete("export const f = () => { const x = require('./pure.js'); x.run() }")).toEqual([]);
