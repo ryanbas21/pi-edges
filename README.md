@@ -4,6 +4,8 @@
 
 It is a Pi coding-agent extension: the agent can ask where effects live, and the extension can point out when a change moves I/O or other runtime effects deeper into business logic.
 
+Its primary job is to **help an agent understand the architecture before it changes code**. During planning, an agent should use a small, targeted analysis of the files involved to identify the functional core, the imperative shell, where effects and mutations originate, and how those effects reach the proposed change. That gives the agent enough context to choose the right seam without first exploring the whole repository or building a full dependency graph.
+
 ## Install
 
 ```bash
@@ -73,6 +75,19 @@ For Effect services, a tag reference alone is not evidence of acquisition. The a
 ### Module loading and process/stream behavior
 
 Static imports, literal `require("...")` calls, and literal dynamic `import("...")` calls can contribute module-based effect recognition. A lexically shadowed `require` is not treated as Node's module loader. Process-related recognition includes supported process and child-process APIs, including recognized stream-related operations; it is still syntax- and API-pattern-based rather than a general model of arbitrary stream pipelines.
+
+## How an agent should use it
+
+Run pi-edges **before implementation, during planning**, not only after a change has introduced an effect. Start with the files and functions relevant to the requested work and ask four questions:
+
+1. **What is core?** Which functions transform inputs into outputs without performing effects?
+2. **What is shell?** Which functions own I/O, state mutation, logging, clock/random access, process work, or other effects?
+3. **Where is the seam?** Which calls introduce effects directly, and which functions inherit them through the call graph?
+4. **Where should the change go?** Can the core receive a value or capability, or should orchestration and I/O stay in an existing shell module?
+
+Use `find_edges` on the likely target files and their immediate collaborators. Follow a specific path with `trace_effect` or inspect callers with `impact_analysis` only when the initial result leaves an important uncertainty. Avoid repository-wide scans and full graph exports for routine planning. The goal is a quick architectural map sufficient to make a good implementation decision—not exhaustive discovery.
+
+After implementation, re-run the same narrow analysis on changed files to check that new effects remain at the intended boundary. Treat unresolved calls as questions to inspect, not proof that code is pure.
 
 ## How to use it
 
