@@ -1,18 +1,15 @@
 // Imperative shell: talks to pi. File and path access go through Effect services.
 import { NodeServices, NodeCrypto } from "@effect/platform-node";
-import { Effect, Layer, ManagedRuntime, Option, Path, Schema } from "effect";
+import { Effect, Layer, ManagedRuntime, Path, Schema } from "effect";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { makeCache } from "./cache.js";
 import { Category, newEdges, report } from "./core.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
-import { link, linkDetailed } from "./link.js";
 import { toMermaid } from "./diagram.js";
-import { readProjectConfig } from "./config.js";
-import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
-import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
-import { loadProject, refreshProject, type Snapshot } from "./project.js";
+import { formatBoundaryViolations } from "./policy.js";
+import type { Snapshot } from "./project.js";
 import { designNotes, mutationAdvice } from "./design.js";
+import { EdgeProject } from "./service.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -55,13 +52,9 @@ const changedSourcePaths = (tool: string, input: unknown): string[] | undefined 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export default function(pi: ExtensionAPI) {
-  const runtime = ManagedRuntime.make(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest));
-  const factsIn = Effect.runSync(makeCache);
-
-  const graphOf = Effect.fn("graphOf")(function*({ files, packages }: Snapshot) {
-    const path = yield* Path.Path;
-    return link(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages);
-  });
+  const runtime = ManagedRuntime.make(
+    EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))),
+  );
 
   // Reuse the latest indexed project as the next pre-mutation baseline. The
   // expensive full scan happens after a mutation, not both before and after it.
@@ -73,9 +66,19 @@ export default function(pi: ExtensionAPI) {
 
   const logFailure = (operation: string, error: unknown) =>
     Effect.sync(() => console.error(`[pi-edges] ${operation} failed: ${errorMessage(error)}`));
-  const observedFactsIn = (cwd: string, file: string) =>
-    factsIn(cwd, file).pipe(Effect.tapError((error) => logFailure(`analyze ${file}`, error)));
-  const indexProject = (cwd: string) => loadProject(cwd, observedFactsIn);
+  /** Index the project now and remember the result. */
+  const reindex = (cwd: string) =>
+    EdgeProject.use((project) => project.index(cwd)).pipe(
+      Effect.tap((snapshot) => Effect.sync(() => { currentSnapshot = snapshot; })),
+    );
+  /** The remembered snapshot, indexing only if there is none. */
+  const cached = (cwd: string) =>
+    Effect.suspend(() => currentSnapshot ? Effect.succeed(currentSnapshot) : reindex(cwd));
+  /** A fresh snapshot for a tool call. Kept only when no mutation is in flight. */
+  const forTool = (cwd: string) =>
+    EdgeProject.use((project) => project.index(cwd)).pipe(
+      Effect.tap((snapshot) => Effect.sync(() => { if (baselines.size === 0) currentSnapshot = snapshot; })),
+    );
 
   pi.on("session_shutdown", () => {
     baselines.clear();
@@ -86,8 +89,7 @@ export default function(pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
     baselines.clear();
     currentSnapshot = undefined;
-    runtime.runFork(indexProject(ctx.cwd).pipe(
-      Effect.tap((snapshot) => Effect.sync(() => { currentSnapshot = snapshot; })),
+    runtime.runFork(reindex(ctx.cwd).pipe(
       Effect.tapError((error) => logFailure("initial project index", error)),
       Effect.ignore,
     ));
@@ -97,7 +99,8 @@ export default function(pi: ExtensionAPI) {
     runtime.runPromise(
       Effect.gen(function*() {
         if (!mayMutate(event.toolName, event.input)) return;
-        const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
+        // Not `cached`: a pre-mutation read must not overwrite a newer snapshot.
+        const snapshot = currentSnapshot ?? (yield* (yield* EdgeProject).index(ctx.cwd));
         baselines.set(event.toolCallId, snapshot);
       }).pipe(
         Effect.tapError((error) => logFailure(`pre-mutation snapshot for ${event.toolName}`, error)),
@@ -117,17 +120,18 @@ export default function(pi: ExtensionAPI) {
         // Known single-file edits can refresh just that file. Shell/patch tools,
         // and project config/manifest changes fall back to a full project scan.
         // Even failed commands are checked because they may have partially written.
+        const project = yield* EdgeProject;
         const paths = changedSourcePaths(event.toolName, event.input);
         const after = paths
-          ? yield* refreshProject(ctx.cwd, before, paths, observedFactsIn)
-          : yield* indexProject(ctx.cwd);
+          ? yield* project.refresh(ctx.cwd, before, paths)
+          : yield* project.index(ctx.cwd);
         currentSnapshot = after;
         // Other calls in this parallel batch now compare against the latest
         // completed state, preventing the same new edge being reported twice.
         for (const id of baselines.keys()) baselines.set(id, after);
 
-        const oldGraph = yield* graphOf(before);
-        const newGraph = yield* graphOf(after);
+        const { edges: oldGraph } = yield* project.link(before);
+        const { edges: newGraph } = yield* project.link(after);
         const path = yield* Path.Path;
 
         const added = [...newGraph].flatMap(([name, edges]) => {
@@ -177,39 +181,24 @@ export default function(pi: ExtensionAPI) {
       const output = await runtime.runPromise(
         Effect.gen(function*() {
           const path = yield* Path.Path;
+          const project = yield* EdgeProject;
           if (action === "baseline") {
-            const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
-            currentSnapshot = snapshot;
-            const config = yield* readProjectConfig(ctx.cwd);
-            const graph = yield* graphOf(snapshot);
-            const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
-            const result = applySuppressions(violations, config.suppressions);
-            const baseline = createBaseline(result.active);
-            yield* writeBaseline(ctx.cwd, baseline);
-            return `Wrote ${baseline.entries.length} known boundary findings to .pi/edges-baseline.json. Run /edges check to see only new findings.`;
+            const count = yield* project.acceptBaseline(ctx.cwd, yield* cached(ctx.cwd));
+            return `Wrote ${count} known boundary findings to .pi/edges-baseline.json. Run /edges check to see only new findings.`;
           }
 
           if (action === "check") {
-            const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
-            currentSnapshot = snapshot;
-            const config = yield* readProjectConfig(ctx.cwd);
-            const graph = yield* graphOf(snapshot);
-            const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
-            const result = applySuppressions(violations, config.suppressions);
-            const baseline = yield* readBaseline(ctx.cwd);
-            const comparison = compareBaseline(result.active, baseline);
-            return formatBoundaryViolations(comparison.newViolations, comparison.baselineViolations, result.suppressed, config.boundaries.length);
+            const result = yield* project.check(ctx.cwd, yield* cached(ctx.cwd));
+            return formatBoundaryViolations(result.newViolations, result.baselineViolations, result.suppressed, result.rulesChecked);
           }
 
           if (action === "refresh") {
-            const snapshot = yield* indexProject(ctx.cwd);
-            currentSnapshot = snapshot;
+            const snapshot = yield* reindex(ctx.cwd);
             return `Indexed ${snapshot.files.size} source files and ${snapshot.packages.length} workspace packages.`;
           }
 
-          const snapshot = currentSnapshot ?? (yield* indexProject(ctx.cwd));
-          currentSnapshot = snapshot;
-          const graph = yield* graphOf(snapshot);
+          const snapshot = yield* cached(ctx.cwd);
+          const { edges: graph } = yield* project.link(snapshot);
 
           if (action === "file") {
             const file = rest.join(" ");
@@ -280,9 +269,8 @@ export default function(pi: ExtensionAPI) {
       const program = Effect.gen(function*() {
         const { paths } = yield* Schema.decodeUnknownEffect(Params)(params);
         const path = yield* Path.Path;
-        const snapshot = yield* indexProject(ctx.cwd);
-        if (baselines.size === 0) currentSnapshot = snapshot;
-        const graph = yield* graphOf(snapshot);
+        const project = yield* EdgeProject;
+        const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd));
         const cwdSlash = `${ctx.cwd.replace(/\/$/, "")}/`;
 
         const relativeEdges = (absolute: string) => {
@@ -317,9 +305,8 @@ export default function(pi: ExtensionAPI) {
       const program = Effect.gen(function*() {
         const { file, fn, category } = yield* Schema.decodeUnknownEffect(TraceParams)(params);
         const path = yield* Path.Path;
-        const snapshot = yield* indexProject(ctx.cwd);
-        if (baselines.size === 0) currentSnapshot = snapshot;
-        const graph = yield* graphOf(snapshot);
+        const project = yield* EdgeProject;
+        const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd));
         const absolute = path.resolve(ctx.cwd, file);
         const traces = traceEffects(graph, absolute, fn, category);
         if (!traces.length) {
@@ -357,13 +344,8 @@ export default function(pi: ExtensionAPI) {
       const program = Effect.gen(function*() {
         const { file, fn } = yield* Schema.decodeUnknownEffect(ImpactParams)(params);
         const path = yield* Path.Path;
-        const snapshot = yield* indexProject(ctx.cwd);
-        if (baselines.size === 0) currentSnapshot = snapshot;
-        const linked = linkDetailed(
-          snapshot.files,
-          (from, specifier) => path.resolve(path.dirname(from), specifier),
-          snapshot.packages,
-        );
+        const project = yield* EdgeProject;
+        const linked = yield* project.link(yield* forTool(ctx.cwd));
         const result = impactAnalysis(linked, path.resolve(ctx.cwd, file), fn);
         const target = `${path.relative(ctx.cwd, result.target.file)}#${result.target.fn}`;
         const effects = result.effects.length
@@ -399,20 +381,13 @@ export default function(pi: ExtensionAPI) {
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
         yield* Schema.decodeUnknownEffect(BoundaryParams)(params);
-        const path = yield* Path.Path;
-        const snapshot = yield* indexProject(ctx.cwd);
-        if (baselines.size === 0) currentSnapshot = snapshot;
-        const config = yield* readProjectConfig(ctx.cwd);
-        const graph = yield* graphOf(snapshot);
-        const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(ctx.cwd, file));
-        const result = applySuppressions(violations, config.suppressions);
-        const baseline = yield* readBaseline(ctx.cwd);
-        const comparison = compareBaseline(result.active, baseline);
+        const project = yield* EdgeProject;
+        const comparison = yield* project.check(ctx.cwd, yield* forTool(ctx.cwd));
         const formatted = formatBoundaryViolations(
           comparison.newViolations,
           comparison.baselineViolations,
-          result.suppressed,
-          config.boundaries.length,
+          comparison.suppressed,
+          comparison.rulesChecked,
         );
         // For each violation, surface the file the model should re-run
         // find_edges on to decide the owning module — the most common
@@ -430,10 +405,10 @@ export default function(pi: ExtensionAPI) {
         return {
           content: [{ type: "text" as const, text: [formatted, ...footer].join("\n") }],
           details: {
-            rulesChecked: config.boundaries.length,
+            rulesChecked: comparison.rulesChecked,
             newViolations: comparison.newViolations,
             baselineViolations: comparison.baselineViolations,
-            suppressed: result.suppressed,
+            suppressed: comparison.suppressed,
           },
         };
       }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
@@ -453,14 +428,9 @@ export default function(pi: ExtensionAPI) {
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
         yield* Schema.decodeUnknownEffect(Schema.Struct({}))(params);
-        const path = yield* Path.Path;
-        const snapshot = yield* indexProject(ctx.cwd);
-        if (baselines.size === 0) currentSnapshot = snapshot;
-        const linked = linkDetailed(
-          snapshot.files,
-          (from, specifier) => path.resolve(path.dirname(from), specifier),
-          snapshot.packages,
-        );
+        const project = yield* EdgeProject;
+        const snapshot = yield* forTool(ctx.cwd);
+        const linked = yield* project.link(snapshot);
         const mermaid = toMermaid(linked, ctx.cwd);
         return {
           content: [{ type: "text" as const, text: mermaid }],

@@ -1,24 +1,25 @@
 import { Console, Effect, Path } from "effect";
 import { Argument, Command } from "effect/cli";
-import { makeCache } from "./cache.js";
-import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
-import { readProjectConfig } from "./config.js";
 import { report } from "./core.js";
-import { link, linkDetailed } from "./link.js";
 import { toMermaid } from "./diagram.js";
-import { loadProject } from "./project.js";
-import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "./policy.js";
+import { formatBoundaryViolations } from "./policy.js";
+import { EdgeProject } from "./service.js";
+
+/** Index the current directory. */
+const indexed = Effect.gen(function*() {
+  const cwd = process.cwd();
+  const project = yield* EdgeProject;
+  return { cwd, project, snapshot: yield* project.index(cwd) };
+});
 
 const analyze = Command.make(
   "analyze",
   { files: Argument.String("file").pipe(Argument.variadic()) },
   ({ files }) =>
     Effect.gen(function*() {
-      const cwd = process.cwd();
       const path = yield* Path.Path;
-      const factsIn = yield* makeCache;
-      const snapshot = yield* loadProject(cwd, factsIn);
-      const graph = link(snapshot.files, (from, specifier) => path.resolve(path.dirname(from), specifier), snapshot.packages);
+      const { cwd, project, snapshot } = yield* indexed;
+      const { edges: graph } = yield* project.link(snapshot);
       const targets = files.length > 0 ? files.map((file) => path.resolve(cwd, file)) : [...graph.keys()];
       const lines = targets.map((file) => {
         const edges = graph.get(file);
@@ -32,23 +33,15 @@ const analyze = Command.make(
 
 const check = Command.make("check", {}, () =>
   Effect.gen(function*() {
-    const cwd = process.cwd();
-    const path = yield* Path.Path;
-    const factsIn = yield* makeCache;
-    const snapshot = yield* loadProject(cwd, factsIn);
-    const graph = link(snapshot.files, (from, specifier) => path.resolve(path.dirname(from), specifier), snapshot.packages);
-    const config = yield* readProjectConfig(cwd);
-    const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(cwd, file));
-    const filtered = applySuppressions(violations, config.suppressions);
-    const baseline = yield* readBaseline(cwd);
-    const comparison = compareBaseline(filtered.active, baseline);
+    const { cwd, project, snapshot } = yield* indexed;
+    const result = yield* project.check(cwd, snapshot);
     yield* Console.log(formatBoundaryViolations(
-      comparison.newViolations,
-      comparison.baselineViolations,
-      filtered.suppressed,
-      config.boundaries.length,
+      result.newViolations,
+      result.baselineViolations,
+      result.suppressed,
+      result.rulesChecked,
     ));
-    if (comparison.newViolations.some((violation) => violation.severity === "error")) {
+    if (result.newViolations.some((violation) => violation.severity === "error")) {
       yield* Effect.sync(() => {
         process.exitCode = 1;
       });
@@ -58,32 +51,16 @@ const check = Command.make("check", {}, () =>
 
 const baseline = Command.make("baseline", {}, () =>
   Effect.gen(function*() {
-    const cwd = process.cwd();
-    const path = yield* Path.Path;
-    const factsIn = yield* makeCache;
-    const snapshot = yield* loadProject(cwd, factsIn);
-    const graph = link(snapshot.files, (from, specifier) => path.resolve(path.dirname(from), specifier), snapshot.packages);
-    const config = yield* readProjectConfig(cwd);
-    const violations = checkBoundaries(graph, config.boundaries, (file) => path.relative(cwd, file));
-    const filtered = applySuppressions(violations, config.suppressions);
-    const current = createBaseline(filtered.active);
-    yield* writeBaseline(cwd, current);
-    yield* Console.log(`Wrote ${current.entries.length} known findings to .pi/edges-baseline.json`);
+    const { cwd, project, snapshot } = yield* indexed;
+    const count = yield* project.acceptBaseline(cwd, snapshot);
+    yield* Console.log(`Wrote ${count} known findings to .pi/edges-baseline.json`);
   }),
 ).pipe(Command.withDescription("Accept current unsuppressed findings as the baseline"));
 
 const graph = Command.make("graph", {}, () =>
   Effect.gen(function*() {
-    const cwd = process.cwd();
-    const path = yield* Path.Path;
-    const factsIn = yield* makeCache;
-    const snapshot = yield* loadProject(cwd, factsIn);
-    const linked = linkDetailed(
-      snapshot.files,
-      (from, specifier) => path.resolve(path.dirname(from), specifier),
-      snapshot.packages,
-    );
-    yield* Console.log(toMermaid(linked, cwd));
+    const { cwd, project, snapshot } = yield* indexed;
+    yield* Console.log(toMermaid(yield* project.link(snapshot), cwd));
   }),
 ).pipe(Command.withDescription("Export a Mermaid call/effect graph"));
 

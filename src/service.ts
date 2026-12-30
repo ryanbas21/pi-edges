@@ -1,0 +1,57 @@
+// Shell: the index -> link -> check pipeline shared by the Pi extension and the CLI.
+import { Context, Effect, Layer, Path } from "effect";
+import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
+import { makeCache } from "./cache.js";
+import { readProjectConfig } from "./config.js";
+import { linkDetailed } from "./link.js";
+import { applySuppressions, checkBoundaries } from "./policy.js";
+import { loadProject, refreshProject, type Snapshot } from "./project.js";
+
+export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgeProject", {
+  make: Effect.gen(function*() {
+    const cache = yield* makeCache;
+    const factsIn = (cwd: string, file: string) =>
+      cache(cwd, file).pipe(Effect.tapError((error) => Effect.sync(() =>
+        console.error(`[pi-edges] analyze ${file} failed: ${error instanceof Error ? error.message : String(error)}`),
+      )));
+
+    /** Index every source file under `cwd`. */
+    const index = (cwd: string) => loadProject(cwd, factsIn);
+
+    /** Re-analyze known files without re-enumerating the project. */
+    const refresh = (cwd: string, previous: Snapshot, files: ReadonlyArray<string>) =>
+      refreshProject(cwd, previous, files, factsIn);
+
+    /** Join a snapshot's per-file facts into effect edges and resolved calls. */
+    const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot) {
+      const path = yield* Path.Path;
+      return linkDetailed(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages);
+    });
+
+    const violationsIn = Effect.fn("EdgeProject.violationsIn")(function*(cwd: string, snapshot: Snapshot) {
+      const path = yield* Path.Path;
+      const config = yield* readProjectConfig(cwd);
+      const { edges } = yield* link(snapshot);
+      const violations = checkBoundaries(edges, config.boundaries, (file) => path.relative(cwd, file));
+      return { rulesChecked: config.boundaries.length, ...applySuppressions(violations, config.suppressions) };
+    });
+
+    /** Evaluate boundary rules, splitting findings into new, known and suppressed. */
+    const check = Effect.fn("EdgeProject.check")(function*(cwd: string, snapshot: Snapshot) {
+      const { rulesChecked, active, suppressed } = yield* violationsIn(cwd, snapshot);
+      return { rulesChecked, suppressed, ...compareBaseline(active, yield* readBaseline(cwd)) };
+    });
+
+    /** Accept the current unsuppressed findings. Returns how many were recorded. */
+    const acceptBaseline = Effect.fn("EdgeProject.acceptBaseline")(function*(cwd: string, snapshot: Snapshot) {
+      const { active } = yield* violationsIn(cwd, snapshot);
+      const baseline = createBaseline(active);
+      yield* writeBaseline(cwd, baseline);
+      return baseline.entries.length;
+    });
+
+    return { index, refresh, link, check, acceptBaseline };
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make);
+}
