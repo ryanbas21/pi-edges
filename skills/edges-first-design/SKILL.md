@@ -12,22 +12,29 @@ Pi-edges helps keep TypeScript/JavaScript code organized around a **core/shell b
 
 The analyzer maps recognized effects to functions, follows statically resolved local and supported cross-file calls, and reports unresolved calls separately. Its output is architectural guidance, not a proof of purity.
 
-**Trigger on implementation, refactor, bug-fix, or behavior-change prompts in TS/JS only.** Do not run this workflow for questions, reviews, docs-only changes, or diagram requests.
+**Run this before implementation, during planning, for TS/JS code changes.** The default is a small reconnaissance pass before deciding where and how to implement—not a post-hoc audit. Do not run it for questions, reviews, docs-only changes, or diagram requests.
 
 ## Workflow
 
-1. **Scope the change.** Identify the files you expect to create or modify using ordinary file and symbol search. Do not begin with a repository-wide effect scan.
-2. **Inspect the relevant edges.** Run `find_edges` on the target files and directly related files only. Do not pass the repository root, a directory-wide glob, or an exploratory list of every plausible file.
-3. **Resolve one uncertainty at a time.** Use `trace_effect` or `impact_analysis` for a single function at a known seam. `export_graph` resolves the whole call graph; use it only when a human-facing diagram is requested, never for planning or scope discovery.
-4. **Classify the functions.** Separate direct effects, inherited effects, and unresolved calls. An `unknown` call is not evidence of purity. Inspect relevant injected dependencies and dynamic dispatch manually.
-5. **Choose the seam.** For each new effect, either:
-   - **Inject a value or capability** — pass `now`, an ID, a response, a stream, or a logger into the core function.
-   - **Move the operation outward** — let an orchestration/shell module obtain the value or perform I/O, then pass the result into pure logic.
-   
-   Prefer the design that keeps the largest useful portion of the change in core code.
-6. **Implement without spreading effects.** Keep functions identified as pure/core candidates free of new effects. Reuse existing shell modules where appropriate rather than introducing another effect boundary.
-7. **Validate the changed seam.** Re-run `find_edges` on changed files and run `check_boundaries` when the project has boundary policies. Confirm that new effects are owned by the intended shell layer and that unresolved calls have been reviewed.
-8. **Report the topology change.** State which files own effects, whether any function changed from core to shell, and which values/capabilities are now injected.
+### Before implementation: build a small architectural map
+
+1. **Identify the likely change surface.** Use the task description and ordinary symbol/file search to find the files that own the behavior and their immediate collaborators. Do not scan the repository just to discover scope.
+2. **Run `find_edges` before designing the change.** Pass the relevant source paths. This is the key planning step: learn which functions have direct effects, which inherit effects, and which have unresolved calls.
+3. **Separate core from shell.**
+   - **Functional core:** functions that transform supplied values into results without performing effects. These are the best place for business rules and deterministic decisions.
+   - **Imperative shell:** functions that acquire capabilities, perform I/O or mutations, read clocks/randomness, log, or orchestrate effectful work.
+   - **Unresolved:** calls the analyzer cannot classify. Do not silently label these pure; inspect only those that could affect the design decision.
+4. **Locate the boundary relevant to the task.** Identify the direct effect primitive and the call path by which it reaches the target function. Use `trace_effect` for one specific path or `impact_analysis` for one specific function's callers only when the initial report does not answer the question.
+5. **Choose the implementation seam.** Decide whether to keep the effect in an existing shell function/module and pass its result inward, or inject a value/capability into core logic. Prefer extending the existing architecture over creating new layers without need.
+6. **State a concise plan.** Before editing, know which files should remain core, which shell owns any new effect, and what values/capabilities cross the boundary.
+
+This reconnaissance should be **targeted and proportionate**. Do not pass the repository root, a directory-wide glob, or an exploratory list of every plausible file. Do not export the full graph for routine planning. The objective is enough architectural context to avoid putting behavior in the wrong layer—not exhaustive analysis.
+
+### During and after implementation
+
+7. **Implement without spreading effects.** Keep functions identified as core free of new effects. Reuse existing shell modules where appropriate; pass values or capabilities inward rather than reaching outward from domain logic.
+8. **Re-check the changed seam.** Re-run `find_edges` on changed files. Run `check_boundaries` when the project has boundary policies. Confirm new effects are owned by the intended shell and review relevant unresolved calls.
+9. **Report the topology change.** State which files own direct effects, which functions remain core or became shell, what values/capabilities are injected, and any unresolved calls that still need manual review.
 
 ## Effect recognition notes
 
