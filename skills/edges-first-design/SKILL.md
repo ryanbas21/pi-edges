@@ -10,7 +10,7 @@ Pi-edges helps keep TypeScript/JavaScript code organized around a **core/shell b
 - **Core** functions take values and return values. They should not perform I/O, read clocks or randomness, mutate external state, or log.
 - **Shell** functions perform effects and orchestrate calls to effectful capabilities.
 
-The analyzer maps recognized effects to functions, follows statically resolved local and supported cross-file calls, and reports unresolved calls separately. Its output is architectural guidance, not a proof of purity.
+The analyzer maps recognized effects to functions, follows statically resolved local and supported cross-file calls, and reports unresolved calls separately. Its output is architectural guidance, not a proof of purity. A core/shell map is a working hypothesis, not a definitive classification: no reported edge means no recognized effect was found in the analyzed scope, not that arbitrary behavior has been proven pure.
 
 **Run this before implementation, during planning, for TS/JS code changes.** The default is a small reconnaissance pass before deciding where and how to implement—not a post-hoc audit. Do not run it for questions, reviews, docs-only changes, or diagram requests.
 
