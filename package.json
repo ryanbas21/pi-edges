@@ -4,7 +4,19 @@
   "type": "module",
   "private": false,
   "keywords": [
-    "pi-package"
+    "pi-package",
+    "pi-extension",
+    "pi-coding-agent",
+    "ai-agent",
+    "coding-agent",
+    "code-analysis",
+    "static-analysis",
+    "software-architecture",
+    "architecture-analysis",
+    "dependency-analysis",
+    "effect-system",
+    "typescript",
+    "developer-tools"
   ],
   "repository": {
     "url": "https://github.com/ryanbas21/pi-edges/"

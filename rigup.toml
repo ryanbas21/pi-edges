@@ -6,4 +6,5 @@ my-riglets = [
   "pi-personal",
   "typescript-lsp",
   "git-setup",
+  "git-fzf",
 ]
