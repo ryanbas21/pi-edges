@@ -33,13 +33,19 @@ const catLabel: Record<Category, string> = {
   unknown: "unknown",
 };
 
+const labelOf = (edges: ReadonlyArray<Edge>): string =>
+  [...new Set(edges.map((e) => catLabel[e.category]))].join("/");
+
 interface Classified {
   readonly core: string[];
   readonly edges: string[];
   readonly unknown: string[];
   readonly effectFiles: string[];
   readonly injectCandidates: Array<{ id: string; value: string }>;
+  /** No edges at all. */
   readonly empty: string[];
+  /** No recognized effects, but calls the analyzer could not resolve. */
+  readonly undetermined: string[];
 }
 
 const classify = (files: ReadonlyArray<FileEdges>): Classified => {
@@ -49,10 +55,11 @@ const classify = (files: ReadonlyArray<FileEdges>): Classified => {
   const effectFiles = new Set<string>();
   const injectCandidates: Array<{ id: string; value: string }> = [];
   const empty: string[] = [];
+  const undetermined: string[] = [];
 
   for (const { file, edges: all } of files) {
-    const concrete = all.filter((e) => e.category !== "unknown");
-    if (concrete.length === 0) empty.push(file);
+    if (all.length === 0) empty.push(file);
+    else if (all.every((e) => e.category === "unknown")) undetermined.push(file);
     const byFn = new Map<string, Edge[]>();
     for (const e of all) {
       const group = byFn.get(e.fn) ?? [];
@@ -61,36 +68,42 @@ const classify = (files: ReadonlyArray<FileEdges>): Classified => {
     }
     for (const [fn, found] of byFn) {
       const id = `${file}#${fn}`;
-      const direct = found.filter((e) => e.category !== "unknown" && !e.primitive.endsWith("()"));
-      const inherited = found.filter((e) => e.category !== "unknown" && e.primitive.endsWith("()") && e.primitive.includes("#"));
+      // Confidence records where an edge came from. The primitive's text cannot:
+      // `new Date()` ends in `()` and a same-file callee has no `#`.
+      const concrete = found.filter((e) => e.category !== "unknown");
+      const direct = concrete.filter((e) => e.confidence === "high");
+      const inherited = concrete.filter((e) => e.confidence !== "high");
       const unresolved = found.filter((e) => e.category === "unknown");
-      const concreteFound = found.filter((e) => e.category !== "unknown");
 
       if (unresolved.length) {
         unknown.push(`${id} — unresolved call${unresolved.length > 1 ? "s" : ""} ${unresolved.map((e) => `\`${e.primitive}\``).join(", ")}; inspect before calling this function pure`);
       }
-      if (concreteFound.length === 0) continue;
+      if (concrete.length === 0) continue;
 
       effectFiles.add(file);
-      const cats = [...new Set(concreteFound.map((e) => e.category))];
-      const label = cats.map((c) => catLabel[c]).join("/");
-      const value = cats.filter((c) => c === "clock" || c === "random").map(injectable).find((v) => v !== undefined);
+      const own = cap(direct.map((e) => e.primitive), 3);
+      const via = cap(inherited.map((e) => e.primitive), 3);
+      const ownList = `${own.shown.join(", ")}${own.rest ? ` (+${own.rest} more)` : ""}`;
+      const viaList = `${via.shown.join(", ")}${via.rest ? ` (+${via.rest} more)` : ""}`;
 
-      if (inherited.length && direct.length === 0) {
-        const via = cap(inherited.map((e) => e.primitive), 3);
-        edges.push(`${id} currently uses ${label} effects via ${via.shown.join(", ")}${via.rest ? ` (+${via.rest} more)` : ""}; pass the result in instead of calling`,
-        );
-      } else {
-        const own = cap(direct.map((e) => e.primitive), 3);
-        edges.push(`${id} — reaches ${label} through ${own.shown.join(", ")}${own.rest ? ` (+${own.rest} more)` : ""}`);
-        if (value) {
-          core.push(`${id} (${label} — pass \`${value}\` in to make it pure)`);
-          injectCandidates.push({ id, value });
-        }
+      if (direct.length === 0) {
+        edges.push(`${id} currently uses ${labelOf(inherited)} effects via ${viaList}; pass the result in instead of calling`);
+        continue;
+      }
+      const also = inherited.length ? `; also inherits ${labelOf(inherited)} via ${viaList}` : "";
+      edges.push(`${id} — reaches ${labelOf(direct)} through ${ownList}${also}`);
+
+      // Only a function that reads the clock or randomness itself can take it as a value.
+      const value = direct.map((e) => e.category).filter((c) => c === "clock" || c === "random").map(injectable)[0];
+      if (value) {
+        // Passing the value in only makes it pure if nothing else is left over.
+        const becomesPure = direct.every((e) => injectable(e.category) === value) && !inherited.length && !unresolved.length;
+        core.push(`${id} (${labelOf(direct)} — pass \`${value}\` in${becomesPure ? " to make it pure" : ""})`);
+        if (becomesPure) injectCandidates.push({ id, value });
       }
     }
   }
-  return { core, edges, unknown, effectFiles: [...effectFiles], injectCandidates, empty };
+  return { core, edges, unknown, effectFiles: [...effectFiles], injectCandidates, empty, undetermined };
 };
 
 /** Per-file design notes: which functions are effectful, which can be made pure. */
@@ -98,7 +111,10 @@ export const designNotesFor = (files: ReadonlyArray<FileEdges>): string => {
   const c = classify(files);
   const lines: string[] = ["Design notes:"];
   for (const file of c.empty) {
-    lines.push(`${file}: no effects detected; candidate pure/core module.`);
+    lines.push(`${file}: no effects detected; candidate pure/core module. Keep it effect-free; pass values in.`);
+  }
+  for (const file of c.undetermined) {
+    lines.push(`${file}: purity unknown; no recognized effects, but some calls are unresolved.`);
   }
   if (c.core.length) {
     const { shown, rest } = cap(c.core, 6);
@@ -140,7 +156,6 @@ export const designNotes = (
   const c = classify(files);
   const lines: string[] = ["Design notes:"];
   for (const file of missing) lines.push(`${file}: not indexed (unreadable, ignored, or not a source file).`);
-  for (const file of c.empty) lines.push(`${file}: keep this file effect-free; pass values in.`);
   for (const file of c.effectFiles) {
     const cats = [...new Set((files.find((f) => f.file === file)?.edges ?? []).filter((e) => e.category !== "unknown").map((e) => e.category))];
     const fns = [...new Set((files.find((f) => f.file === file)?.edges ?? []).filter((e) => e.category !== "unknown").map((e) => `${file}#${e.fn}`))];
