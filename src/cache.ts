@@ -22,7 +22,9 @@ const Entry = Schema.fromJsonString(
         Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), confidence: Schema.Literals(Confidence), line: Schema.Number }),
       ),
       calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
-      pending: Schema.Array(Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number })),
+      pending: Schema.Array(
+        Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean) }),
+      ),
       imports: Schema.Array(Schema.Struct({ local: Schema.String, name: Schema.String, specifier: Schema.String })),
       exports: Schema.Array(
         Schema.Struct({ name: Schema.String, fn: Schema.String, specifier: Schema.optionalKey(Schema.String) }),

@@ -85,9 +85,11 @@ export const linkDetailed = (
       const importedName = facts.imports.find((i) => i.local === local)?.name;
       const found = target && importedName ? findExport(project, resolve, target, importedName) : undefined;
       if (found) {
-        const fn = construction && !found.fn.endsWith(".constructor") ? `${found.fn}.constructor` : found.fn;
-        if (!construction || knownFunctions(found.file).has(fn))
-          calls.push({ from: id(file, from), to: id(found.file, fn), line });
+        // `new f()` runs `f.constructor` if there is one. Exported classes already
+        // point at theirs; anything else constructed is just called.
+        const constructor = `${found.fn}.constructor`;
+        const fn = construction && knownFunctions(found.file).has(constructor) ? constructor : found.fn;
+        calls.push({ from: id(file, from), to: id(found.file, fn), line });
       } else edges.push(unresolved(id(file, from), local, line));
     }
   }
