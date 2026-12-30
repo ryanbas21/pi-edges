@@ -15,7 +15,7 @@ export const effectModules = (file: ts.SourceFile): EffectModules =>
       const clause = s.importClause;
       const bindings = clause?.namedBindings;
       if (!FROM_EFFECT.test(specifier) || !bindings || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return [];
-      if (ts.isNamespaceImport(bindings)) return [[bindings.name.text, specifier.split("/").at(-1)!]];
+      if (ts.isNamespaceImport(bindings)) return [[bindings.name.text, specifier === "effect" ? "Effect" : specifier.split("/").at(-1)!]];
       return bindings.elements
         .filter((e) => !e.isTypeOnly)
         .map((e) => [e.name.text, (e.propertyName ?? e.name).text] as const);
@@ -60,14 +60,22 @@ export const effectMember = (expression: ts.Expression, modules: EffectModules):
   const found = moduleMember(expression, modules);
   if (!found) return undefined;
   const [module, member] = found;
-  return module === member ? SERVICES[module] : MEMBERS[module]?.(member);
+  return MEMBERS[module]?.(member);
 };
 
 /** The service tag acquired by `yield* Module.Module`. */
 const acquired = (expression: ts.Expression, modules: EffectModules): string | undefined => {
   if (!ts.isYieldExpression(expression) || !expression.asteriskToken || !expression.expression) return undefined;
-  const found = moduleMember(expression.expression, modules);
-  return found && found[0] === found[1] ? found[0] : undefined;
+  const target = expression.expression;
+  const direct = moduleMember(target, modules);
+  if (direct && direct[0] === direct[1]) return direct[0];
+  // Service tags are often piped into an Effect before being yielded.
+  if (ts.isCallExpression(target) && ts.isPropertyAccessExpression(target.expression) &&
+    target.expression.name.text === "pipe") {
+    const piped = moduleMember(target.expression.expression, modules);
+    if (piped && piped[0] === piped[1]) return piped[0];
+  }
+  return undefined;
 };
 
 export const serviceCategory = (expression: ts.Expression, modules: EffectModules): Category | undefined =>
