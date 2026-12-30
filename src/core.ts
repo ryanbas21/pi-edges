@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { boundCategory, loadedModule, type Source } from "./bindings.js";
 import { type Call, taint } from "./graph.js";
 import { unresolved } from "./link.js";
 import { type Export, type Import, namedExports, namedImports } from "./modules.js";
@@ -29,7 +30,8 @@ const RULES: ReadonlyMap<string, Category> = new Map([
   ...rules("call", "timer", "setTimeout", "setInterval", "queueMicrotask"),
   ...rules("member", "clock", "Date.now", "performance.now"),
   ...rules("member", "random", "Math.random", "crypto.randomUUID", "crypto.getRandomValues"),
-  ...rules("member", "process", "process.env", "process.exit"),
+  ...rules("member", "process", "process.env", "process.exit", "process.cwd", "process.chdir", "process.argv", "process.kill", "process.exitCode", "process.stdin"),
+  ...rules("member", "console", "process.stdout", "process.stderr"),
   ...rules("root", "console", "console"),
   ...rules("root", "storage", "localStorage", "sessionStorage", "indexedDB"),
   ...rules("root", "dom", "document", "navigator", "location"),
@@ -45,19 +47,33 @@ const RULES: ReadonlyMap<string, Category> = new Map([
 
 type Imports = ReadonlyMap<string, Category>;
 
+// The rule covering a module, and the custom rule's export allowlist if it has one.
+const moduleRule = (specifier: string, registry: ReadonlyArray<EffectRule>) => {
+  const custom = registry.find((rule) => rule.module === specifier);
+  const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ??
+    (specifier.startsWith("@aws-sdk/client-") || specifier.startsWith("@google-cloud/") ? "network" : undefined) ??
+    custom?.category;
+  return category && {
+    category,
+    allows: (name: string) => custom?.imports === undefined || custom.imports.includes(name),
+  };
+};
+
+// `require("fs")` and `await import("fs")` hand out the same effects a static import does.
+const loadedSource = (registry: ReadonlyArray<EffectRule>): Source => (expression) => {
+  const specifier = loadedModule(expression);
+  return specifier === undefined ? undefined : moduleRule(specifier, registry)?.category;
+};
+
 const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
   const names = new Map<string, Category>();
   for (const s of file.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
     const clause = s.importClause;
     if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-    const specifier = s.moduleSpecifier.text;
-    const custom = registry.find((rule) => rule.module === specifier);
-    const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ??
-      (specifier.startsWith("@aws-sdk/client-") || specifier.startsWith("@google-cloud/") ? "network" : undefined) ??
-      custom?.category;
-    if (!category) continue;
-    const allows = (name: string) => custom?.imports === undefined || custom.imports.includes(name);
+    const rule = moduleRule(s.moduleSpecifier.text, registry);
+    if (!rule) continue;
+    const { category, allows } = rule;
     if (clause.name && allows("default")) names.set(clause.name.text, category);
     const bindings = clause.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings) && allows("*")) names.set(bindings.name.text, category);
@@ -164,13 +180,18 @@ const propertyCategory = (full: string, importedCategory: Category | undefined):
   return importedCategory;
 };
 
-const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match | undefined => {
+const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source): Match | undefined => {
   if (ts.isPropertyAccessExpression(node)) {
     if (ts.isPropertyAccessExpression(node.parent)) return undefined;
     const raw = node.getText(file);
     const full = raw.replace(/^(?:globalThis|window)\./, "");
     if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
     const root = full.split(".")[0]!;
+    // `require("fs").readFileSync` has no name to look up.
+    const inline = source(node.expression);
+    if (inline) return match(full.replace(/\s+/g, ""), inline);
+    const bound = boundCategory(root, node, source);
+    if (bound) return match(full, bound);
     const importedCategory = imported.get(root);
     if (!importedCategory && isShadowed(root, node)) return undefined;
     return match(full, propertyCategory(full, importedCategory));
@@ -180,6 +201,9 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match
     const callee = raw.replace(/^(?:globalThis|window)\./, "");
     if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
     const root = callee.split(".")[0]!;
+    // A destructured `const { execSync } = require("child_process")`.
+    const bound = ts.isIdentifier(node.expression) ? boundCategory(root, node, source) : undefined;
+    if (bound) return match(callee, bound);
     const importedCategory = imported.get(root);
     if (importedCategory ? isShadowed(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
     const callCategory = RULES.get(`call:${callee}`);
@@ -190,8 +214,9 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports): Match
   }
   if (ts.isNewExpression(node)) {
     const name = node.expression.getText(file);
-    const importedCategory = imported.get(name);
-    if (isShadowed(name, node)) return undefined;
+    const bound = boundCategory(name, node, source);
+    const importedCategory = bound ?? imported.get(name);
+    if (!bound && isShadowed(name, node)) return undefined;
     const category = RULES.get(`construct:${name}`) ?? importedCategory;
     if (!category || (name === "Date" && node.arguments?.length)) return undefined;
     return match(`new ${name}()`, category);
@@ -300,6 +325,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const imported = importedEffects(file, registry);
   const effect = effectImports(file);
+  const loaded = loadedSource(registry);
   const visits = Array.from(walk(file, file));
   const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 
@@ -312,7 +338,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   }
 
   const direct = visits.flatMap(({ node, scope }) => {
-    const found = matchNode(node, file, imported);
+    const found = matchNode(node, file, imported, loaded);
     return found ? [{ fn: qualified(scope), ...found, line: lineOf(node) }] : [];
   });
   const calls: Call[] = visits.flatMap(({ node, scope }) =>
@@ -339,7 +365,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     const callee = node.expression;
     const known =
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
-      matchNode(node, file, imported) || matchNode(callee, file, imported) ||
+      matchNode(node, file, imported, loaded) || matchNode(callee, file, imported, loaded) || loaded(node) !== undefined ||
       resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const primitive = `${callee.getText(file).replace(/\s+/g, "").slice(0, 40)}()`;
