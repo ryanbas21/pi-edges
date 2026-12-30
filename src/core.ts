@@ -184,9 +184,9 @@ const propertyCategory = (full: string, importedCategory: Category | undefined):
 };
 
 const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source, modules: EffectModules): Match | undefined => {
-  if (ts.isYieldExpression(node)) {
+  if (ts.isYieldExpression(node) && node.expression && ts.isPropertyAccessExpression(node.expression)) {
     const acquired = serviceCategory(node, modules);
-    if (acquired) return match(node.expression?.getText(file) ?? "service", acquired);
+    if (acquired) return match(node.expression.getText(file), acquired);
   }
   if (ts.isPropertyAccessExpression(node)) {
     // Checked before the parent: `FileSystem.FileSystem.pipe(...)` still asks for the service.
