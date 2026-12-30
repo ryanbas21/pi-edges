@@ -24,13 +24,14 @@ export const effectModules = (file: ts.SourceFile): EffectModules =>
 
 const only = (category: Category, ...members: string[]) => (member: string) =>
   members.includes(member) ? category : undefined;
-const allBut = (category: Category, ...members: string[]) => (member: string) =>
-  members.includes(member) ? undefined : category;
+const only = (category: Category, ...members: string[]) => (member: string) =>
+  members.includes(member) ? category : undefined;
 
 // Members that perform an effect when the resulting Effect runs.
 const MEMBERS: Record<string, (member: string) => Category | undefined> = {
-  Console: allBut("console", "Console", "withConsole"),
-  Random: allBut("random", "Random", "withSeed"),
+  // Keep this list intentional: namespace configuration and layer members are pure.
+  Console: only("console", "log", "logTrace", "logDebug", "logInfo", "logWarning", "logError", "logFatal", "logWithLevel"),
+  Random: only("random", "next", "nextBoolean", "nextInt", "nextRange", "nextIntBetween", "shuffle"),
   Clock: only("clock", "currentTimeMillis", "currentTimeNanos", "clockWith"),
   DateTime: only("clock", "now", "nowAsDate"),
   HttpClient: only("network", "get", "post", "put", "patch", "del", "head", "options", "execute"),
