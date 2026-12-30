@@ -161,3 +161,30 @@ test("recognizes AWS SDK client package subpaths", () => {
   const source = 'import { S3Client } from "@aws-sdk/client-s3"; const run = () => new S3Client({});';
   expect(findEdges("a.ts", source).map((edge) => edge.category)).toEqual(["network"]);
 });
+
+const concrete = (source: string) =>
+  findEdges("a.ts", source).filter((e) => e.category !== "unknown").map((e) => [e.primitive, e.category]);
+
+test.each([
+  ["a dynamic import", "async () => { const fs = await import('node:fs/promises'); await fs.rm('x') }", "fs.rm", "fs"],
+  ["a destructured dynamic import", "async () => { const { rm } = await import('node:fs/promises'); await rm('x') }", "rm", "fs"],
+  ["require", "() => { const cp = require('child_process'); cp.execSync('ls') }", "cp.execSync", "process"],
+  ["destructured require", "() => { const { execSync } = require('child_process'); execSync('ls') }", "execSync", "process"],
+  ["an inline require", "() => require('fs').readFileSync('x')", "require('fs').readFileSync", "fs"],
+  ["a constructed require", "() => { const { Pool } = require('pg'); return new Pool() }", "new Pool()", "storage"],
+  ["stdout", "() => process.stdout.write('x')", "process.stdout.write", "console"],
+  ["the working directory", "() => process.cwd()", "process.cwd", "process"],
+])("sees effects through %s", (_, body, primitive, category) => {
+  expect(concrete(`export const f = ${body}`)).toContainEqual([primitive, category]);
+});
+
+test("does not treat a shadowed require as the Node module loader", () => {
+  expect(concrete("export const f = (require: (name: string) => unknown) => require('fs')")).toEqual([]);
+  expect(concrete("export const f = () => { const require = (name: string) => name; return require('fs') }")).toEqual([]);
+  expect(concrete("function require(name: string) { return name } export const f = () => require('fs')")).toEqual([]);
+});
+
+test("a parameter or unrelated module does not pick up a loaded module's effects", () => {
+  expect(concrete("const cp = require('child_process'); export const f = (cp: any) => cp.execSync('ls')")).toEqual([]);
+  expect(concrete("export const f = () => { const x = require('./pure.js'); x.run() }")).toEqual([]);
+});
