@@ -2,7 +2,8 @@ import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer } from "effect";
 import { expect, test } from "vitest";
 import { makeCache } from "../src/cache.js";
-import { edgesOf } from "../src/core.js";
+import { analyze, edgesOf } from "../src/core.js";
+import { link } from "../src/link.js";
 
 test("persists, reuses and invalidates by content", async () => {
   const program = Effect.gen(function*() {
@@ -55,4 +56,31 @@ test("invalidates cached facts when the custom effect registry changes", async (
   });
   const layers = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest);
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layers)));
+});
+
+test("cached facts are the same as freshly analyzed ones", async () => {
+  const source = "import { Client } from './client.js'; export const make = () => new Client();";
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(`${cwd}/a.ts`, source);
+    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts"));
+    yield* run;
+    // A new cache instance has nothing in memory, so this comes from disk.
+    expect(yield* run).toEqual(analyze(`${cwd}/a.ts`, source));
+  });
+  const layers = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest);
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layers)));
+});
+
+test.each([
+  ["a constructed function", "export function Client() { fetch('/x') }"],
+  ["a constructor that only calls a helper", "const send = () => fetch('/x'); export class Client { constructor() { send() } }"],
+])("`new` keeps the effects of %s", (_, client) => {
+  const project = new Map([
+    ["/client.ts", analyze("/client.ts", client)],
+    ["/a.ts", analyze("/a.ts", "import { Client } from './client.js'; export const make = () => new Client();")],
+  ]);
+  const edges = link(project, (_from, specifier) => specifier.replace(".", ""));
+  expect(edges.get("/a.ts")?.map((edge) => edge.category)).toContain("network");
 });
