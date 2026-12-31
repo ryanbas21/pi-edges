@@ -206,7 +206,7 @@
               local fixture_dir
               fixture_dir="$(mktemp -d)"
               mkdir -p "$fixture_dir/src"
-              printf '%s\\n' '{"name":"pi-edges-smoke-fixture","private":true}' > "$fixture_dir/package.json"
+              printf '%s' '{"name":"pi-edges-smoke-fixture","private":true}' > "$fixture_dir/package.json"
               cat > "$fixture_dir/src/index.ts" <<'TS'
             export async function loadProfile(id: string) {
               const response = await fetch("https://example.com/profiles/" + id);
