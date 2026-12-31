@@ -2,81 +2,141 @@
 name: CI
 on:
   push:
-    branches-ignore: [main]
+    branches: [main]
   pull_request:
+
+# Keep only the newest CI run for a PR (or branch).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  # Plain pull_request, not pull_request_target. Fork PRs therefore get a
-  # read-only token and no repository secrets while their own code runs; this
-  # is why the comment job below explicitly skips forks instead of escalating
-  # the trigger to pull_request_target.
-  test:
-    runs-on: ubuntu-latest
+  changes:
+    name: Detect documentation-only changes
+    runs-on: ubuntu-slim
+    outputs:
+      code_changes: ${{ steps.filter.outputs.code_changes }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # Test the proposed change, not the base branch default checkout.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: pnpm/setup@v1
-        with:
-          version: 12
-          runtime: node@24
-          cache: true
-      - run: pnpm run typecheck
-      - run: pnpm run build
-      - name: Verify the Pi extension is included in the npm package
+          fetch-depth: 0
+      - id: filter
+        name: Check changed paths
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          test -f dist/src/index.js
-          npm pack --dry-run --json > /tmp/pi-edges-pack.json
-          node -e 'const p = JSON.parse(require("node:fs").readFileSync("/tmp/pi-edges-pack.json", "utf8"))[0]; if (!p.files.some((f) => f.path === "dist/src/index.js")) process.exit(1)'
-      - name: Smoke-test the compiled Pi extension
-        run: |
-          node --input-type=module <<'NODE'
-          import extension from "./dist/src/index.js";
-          const handlers = {};
-          const registered = {};
-          extension({
-            on(name, handler) { handlers[name] = handler; },
-            registerTool(tool) { registered[tool.name] = tool; },
-            registerCommand() {},
-          });
-          const result = await registered.find_edges.execute(
-            "package-smoke",
-            { paths: ["src/index.ts"] },
-            undefined,
-            undefined,
-            { cwd: process.cwd() },
-          );
-          if (!result.content?.[0]?.text?.includes("src/index.ts")) {
-            throw new Error("Compiled extension did not analyze a source file");
-          }
-          await handlers.session_shutdown();
-          NODE
-      - name: Smoke-test the CLI
-        run: |
-          node dist/src/cli-main.js --help
-          node dist/src/cli-main.js analyze src/index.ts
-          node dist/src/cli-main.js check
-          node dist/src/cli-main.js graph > /tmp/pi-edges.mmd
-          grep -q '^flowchart LR' /tmp/pi-edges.mmd
-      - run: pnpm test
+          set -euo pipefail
+          if [ -n "${PR_BASE}" ]; then
+            base="${PR_BASE}"
+          else
+            base="${PUSH_BASE}"
+          fi
 
-  # Non-blocking release feedback. The status tool inspects the PR diff to
-  # compute which releases merging this would produce; the comment tool writes
-  # it as one maintained comment. Fork PRs cannot be commented on with this
-  # token and are therefore skipped (never blocked).
-  #
-  # Threat-model note: the job checks out the PR's own scripts, so for PRs from
-  # within this repository it should be viewed as having the same trust level
-  # as the author's permission to write a branch. It cannot grant the job more
-  # than pull-requests: write. Migrating to pull_request_target to isolate that
-  # would allow fork comments but exposes a far more dangerous execution model
-  # unless every untrusted execution step is separately contained.
-  # github.head_ref is only set by pull_request events, so the push trigger
-  # cannot satisfy the condition either.
+          # A new branch has no usable before commit; run the full CI.
+          if [ -z "${base}" ] || [[ "${base}" =~ ^0+$ ]]; then
+            echo "code_changes=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git diff --name-only "${base}" "${HEAD_SHA}" > changed-files.txt
+          cat changed-files.txt
+          code_changes=false
+          while IFS= read -r file; do
+            if [[ "$file" == "README.md" || "$file" == docs/* || "$file" =~ ^[^/]+\.md$ ]]; then
+              continue
+            fi
+            code_changes=true
+            break
+          done < changed-files.txt
+          echo "code_changes=${code_changes}" >> "$GITHUB_OUTPUT"
+
+  compile:
+    name: Compile shared TypeScript output
+    needs: changes
+    if: needs.changes.outputs.code_changes == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-compile-${{ github.event.pull_request.head.sha || github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-compile-
+          gc-max-store-size-linux: 8G
+      - name: Build shared compiled output
+        run: nix build .#compiled --print-build-logs
+
+  checks:
+    name: TypeScript tests
+    needs: [changes, compile]
+    if: needs.changes.outputs.code_changes == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore the compiled Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-compile-${{ github.event.pull_request.head.sha || github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-compile-
+          gc-max-store-size-linux: 8G
+      - name: Run tests against shared compiled output
+        run: nix build .#checks --print-build-logs
+
+  package:
+    name: Package and installed-artifact smoke tests
+    needs: [changes, compile]
+    if: needs.changes.outputs.code_changes == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore the compiled Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-compile-${{ github.event.pull_request.head.sha || github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-compile-
+          gc-max-store-size-linux: 8G
+      - name: Build package and run hermetic installed-artifact checks
+        run: nix build .#smoke --print-build-logs
+
   changeset-status:
     name: Comment on release status
     if: >-
@@ -84,16 +144,15 @@ jobs:
       github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-slim
     permissions:
-      contents: read # for the PR-diff status calculation (changesets/action)
-      pull-requests: write # to create/update the comment (changesets/action)
+      contents: read
+      pull-requests: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          # Fetch both PR tips and all base refs into this temporary worktree.
           fetch-depth: 0
       - id: pr-status
-        uses: changesets/action/pr-status@v2
-      - uses: changesets/action/pr-comment@v2
+        uses: changesets/action/pr-status@ae32849d5ba541f9ae29e40e22a623bc13562f51
+      - uses: changesets/action/pr-comment@ae32849d5ba541f9ae29e40e22a623bc13562f51
         with:
           body: ${{ steps.pr-status.outputs.comment-body }}

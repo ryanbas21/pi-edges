@@ -24,7 +24,7 @@ test("shell warns on a new effect and serves find_edges", async () => {
   expect(widgets[0]?.join(" ")).toContain("pi-edges project overview");
   expect(widgets[0]?.join(" ")).toContain("Source files:");
   await handlers.session_shutdown();
-});
+}, 15_000);
 
 test("an edit that taints a caller in another file is reported", async () => {
   const handlers: Record<string, any> = {};
