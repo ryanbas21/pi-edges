@@ -20,14 +20,22 @@
       base = rigup { inherit inputs; projectUri = "your-org/your-project"; };
     in
     nixpkgs.lib.recursiveUpdate base {
-      devShells = nixpkgs.lib.mapAttrs (_: rigs: {
-        default = rigs.default.shell.overrideAttrs (old: {
-          shellHook = (old.shellHook or "") + ''
-            if [ -f "$PWD/scripts/riglets-init" ]; then
-              bash "$PWD/scripts/riglets-init"
-            fi
-          '';
-        });
-      }) base.rigs;
+      devShells = nixpkgs.lib.mapAttrs (system: rigs:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in {
+          default = rigs.default.shell.overrideAttrs (old: {
+            nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
+              pkgs.nodejs_24
+            ];
+            shellHook = (old.shellHook or "") + ''
+              # Project bootstrap is useful interactively, but CI should stay
+              # focused on the reproducible Node/pnpm toolchain and checks.
+              if [ "${CI:-}" != "true" ] && [ -f "$PWD/scripts/riglets-init" ]; then
+                bash "$PWD/scripts/riglets-init"
+              fi
+            '';
+          });
+        }) base.rigs;
     };
 }
