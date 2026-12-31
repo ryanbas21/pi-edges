@@ -9,10 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  # Plain pull_request, not pull_request_target. Fork PRs therefore get a
-  # read-only token and no repository secrets while their own code runs; this
-  # is why the comment job below explicitly skips forks instead of escalating
-  # the trigger to pull_request_target.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -29,20 +25,16 @@ jobs:
       - name: Restore and save the Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'pnpm-lock.yaml', 'package.json') }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
           gc-max-store-size-linux: 4G
-      - name: Install dependencies in the Nix environment
-        run: nix develop --command corepack pnpm install --frozen-lockfile
-      - name: Typecheck
-        run: nix develop --command corepack pnpm run typecheck
-      - name: Build
-        run: nix develop --command corepack pnpm run build
-      - name: Verify the Pi extension is included in the npm package
+      - name: Build and test the Nix package
+        run: nix build .#default --print-build-logs
+      - name: Verify the npm package contents
         run: |
           nix develop --command bash -euo pipefail -c '
-            test -f dist/src/index.js
+            cd result/lib/node_modules/pi-edges
             npm pack --dry-run --json > /tmp/pi-edges-pack.json
             node -e "const p = JSON.parse(require(\"node:fs\").readFileSync(\"/tmp/pi-edges-pack.json\", \"utf8\"))[0]; if (!p.files.some((f) => f.path === \"dist/src/index.js\")) process.exit(1)"
           '
@@ -50,7 +42,7 @@ jobs:
         run: |
           nix develop --command bash -euo pipefail -c '
             node --input-type=module <<'"'"'NODE'"'"'
-            import extension from "./dist/src/index.js";
+            import extension from "./result/lib/node_modules/pi-edges/dist/src/index.js";
             const handlers = {};
             const registered = {};
             extension({
@@ -74,28 +66,17 @@ jobs:
       - name: Smoke-test the CLI
         run: |
           nix develop --command bash -euo pipefail -c '
-            node dist/src/cli-main.js --help
-            node dist/src/cli-main.js analyze src/index.ts
-            node dist/src/cli-main.js check
-            node dist/src/cli-main.js graph > /tmp/pi-edges.mmd
+            ./result/bin/pi-edges --help
+            ./result/bin/pi-edges analyze src/index.ts
+            ./result/bin/pi-edges check
+            ./result/bin/pi-edges graph > /tmp/pi-edges.mmd
             grep -q "^flowchart LR" /tmp/pi-edges.mmd
           '
-      - name: Test
-        run: nix develop --command corepack pnpm test
 
   # Non-blocking release feedback. The status tool inspects the PR diff to
   # compute which releases merging this would produce; the comment tool writes
   # it as one maintained comment. Fork PRs cannot be commented on with this
   # token and are therefore skipped (never blocked).
-  #
-  # Threat-model note: the job checks out the PR's own scripts, so for PRs from
-  # within this repository it should be viewed as having the same trust level
-  # as the author's permission to write a branch. It cannot grant the job more
-  # than pull-requests: write. Migrating to pull_request_target to isolate that
-  # would allow fork comments but exposes a far more dangerous execution model
-  # unless every untrusted execution step is separately contained.
-  # github.head_ref is only set by pull_request events, so the push trigger
-  # cannot satisfy the condition either.
   changeset-status:
     name: Comment on release status
     if: >-
@@ -103,13 +84,12 @@ jobs:
       github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-slim
     permissions:
-      contents: read # for the PR-diff status calculation (changesets/action)
-      pull-requests: write # to create/update the comment (changesets/action)
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          # Fetch both PR tips and all base refs into this temporary worktree.
           fetch-depth: 0
       - id: pr-status
         uses: changesets/action/pr-status@v2
