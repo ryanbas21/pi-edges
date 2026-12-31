@@ -43,7 +43,7 @@
               inherit pnpm;
               fetcherVersion = 5;
               # Replace with the hash reported by the first Nix build.
-              hash = pkgs.lib.fakeHash;
+              hash = "sha256-JFTmoQlL84FehadRHK+DpqAGY/28yIpOVolZxF6LSyw=";
             };
 
             doCheck = true;
