@@ -1,13 +1,6 @@
 {
   description = "pi-edges development environment and reproducible package";
 
-  nixConfig = {
-    extra-substituters = [ "https://cache.numtide.com" "https://rigup.cachix.org" ];
-    extra-trusted-public-keys = [
-      "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
-      "rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals="
-    ];
-  };
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -25,7 +18,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
           lib = pkgs.lib;
           pnpm = pkgs.pnpm_12;
-          version = "0.4.1";
+          version = (builtins.fromJSON (builtins.readFile (self + "/package.json"))).version;
           root = toString self;
 
           # Keep the dependency derivation independent of application and test
