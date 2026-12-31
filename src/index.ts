@@ -2,7 +2,10 @@
 import { NodeServices, NodeCrypto } from "@effect/platform-node";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Path, Schema, Semaphore } from "effect";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Category, newEdges, report } from "./core.js";
+import { newEdges, report } from "./core.js";
+import { Category, type Edge, toFinding } from "./edge.js";
+import { ACTIONS, parseEdgesCommand } from "./command.js";
+import { parseMutation } from "./mutation.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
 import { toMermaid } from "./diagram.js";
@@ -27,45 +30,10 @@ const ImpactParams = Schema.Struct({
 });
 const BoundaryParams = Schema.Struct({});
 
-// Pi's built-in edit/write tools are obvious mutations. Shell tools are included
-// because they can modify arbitrary files (patches, scripts, generators, git apply).
-// Custom tools with a conventional path argument are included as well.
-const mayMutate = (tool: string, input: unknown): boolean => {
-  if (tool === "edit" || tool === "write" || tool === "powershell" || /patch/i.test(tool)) return true;
-  if (tool === "bash") {
-    const command = input && typeof input === "object" ? (input as Record<string, unknown>).command : undefined;
-    // Only skip plainly read-only single commands. Compound/scripted/redirected
-    // commands are watched conservatively because they can mutate the project.
-    return typeof command !== "string" ||
-      !/^(?:pwd|ls|cat|head|tail|rg|grep|git\s+(?:status|diff|log|show|branch|ls-files))(?:\s+[^;&|<>]*)?\s*$/.test(command.trim());
-  }
-  if (!input || typeof input !== "object") return false;
-  const value = input as Record<string, unknown>;
-  return typeof value.path === "string" && /\.(?:[cm]?[tj]sx?|json|ya?ml)$/.test(value.path);
-};
-
-const changedSourcePaths = (tool: string, input: unknown): string[] | undefined => {
-  if (tool === "bash" || tool === "powershell" || /patch/i.test(tool)) return undefined;
-  if (!input || typeof input !== "object") return undefined;
-  const value = input as Record<string, unknown>;
-  return typeof value.path === "string" ? [value.path] : undefined;
-};
-
 const reason = (cause: Cause.Cause<unknown>) => {
   const error = Cause.squash(cause);
   return error instanceof Error ? error.message : String(error);
 };
-
-const ACTIONS = [
-  ["overview", "Counts of files and effects by category"],
-  ["report", "Overview plus every file with effects"],
-  ["file", "Effects in one file: /edges file <path>"],
-  ["check", "Boundary rule violations"],
-  ["refresh", "Re-index the project"],
-  ["baseline", "Accept current violations as known"],
-] as const;
-
-const USAGE = ["Usage: /edges <action>", ...ACTIONS.map(([name, help]) => `  ${name.padEnd(9)} ${help}`)].join("\n");
 
 export default function(pi: ExtensionAPI) {
   // pi owns the terminal, so warnings go through its UI and never to the console.
@@ -151,7 +119,7 @@ export default function(pi: ExtensionAPI) {
     return advisory(
       `pre-mutation snapshot for ${event.toolName}`,
       lock.withPermit(Effect.gen(function*() {
-        if (!mayMutate(event.toolName, event.input)) return;
+        if (parseMutation(event.toolName, event.input)._tag === "None") return;
         // Not `cached`: a pre-mutation read must not overwrite a newer snapshot.
         const snapshot = currentSnapshot ?? (yield* (yield* EdgeProject).index(ctx.cwd));
         baselines.set(event.toolCallId, snapshot);
@@ -164,7 +132,8 @@ export default function(pi: ExtensionAPI) {
     return advisory(
       `post-mutation analysis for ${event.toolName}`,
       lock.withPermit(Effect.gen(function*() {
-        if (!mayMutate(event.toolName, event.input)) return;
+        const mutation = parseMutation(event.toolName, event.input);
+        if (mutation._tag === "None") return;
         const before = baselines.get(event.toolCallId);
         baselines.delete(event.toolCallId);
         if (!before) return;
@@ -173,9 +142,8 @@ export default function(pi: ExtensionAPI) {
         // and project config/manifest changes fall back to a full project scan.
         // Even failed commands are checked because they may have partially written.
         const project = yield* EdgeProject;
-        const paths = changedSourcePaths(event.toolName, event.input);
-        const after = paths
-          ? yield* project.refresh(ctx.cwd, before, paths)
+        const after = mutation._tag === "Files"
+          ? yield* project.refresh(ctx.cwd, before, mutation.paths)
           : yield* project.index(ctx.cwd);
         currentSnapshot = after;
         // Other calls in this parallel batch now compare against the latest
@@ -186,18 +154,16 @@ export default function(pi: ExtensionAPI) {
         const { edges: newGraph } = yield* project.link(after);
         const path = yield* Path.Path;
 
-        const added = [...newGraph].flatMap(([name, edges]) => {
-          const fresh = newEdges(oldGraph.get(name) ?? [], edges)
+        const relative = (file: string) => path.relative(ctx.cwd, file);
+        const findings = (file: string, edges: ReadonlyArray<Edge>) => edges.map((e) => toFinding(e, file, relative));
+        const changed = [...newGraph].flatMap(([name, edges]) => {
+          const fresh = newEdges(findings(name, oldGraph.get(name) ?? []), findings(name, edges))
             .filter((edge) => edge.category !== "unknown");
-          return fresh.length ? [report(path.relative(ctx.cwd, name), fresh)] : [];
+          return fresh.length ? [{ file: relative(name), fresh }] : [];
         });
-        if (!added.length) return;
-
-        const tainted = [...newGraph].flatMap(([name, edges]) => {
-          const fresh = newEdges(oldGraph.get(name) ?? [], edges)
-            .filter((edge) => edge.category !== "unknown");
-          return fresh.length ? [path.relative(ctx.cwd, name)] : [];
-        });
+        if (!changed.length) return;
+        const added = changed.map(({ file, fresh }) => report(file, fresh));
+        const tainted = changed.map(({ file }) => file);
 
         const text = [
           "New side effects introduced:",
@@ -224,23 +190,23 @@ export default function(pi: ExtensionAPI) {
     },
     handler: async (args, ctx) => {
       attach(ctx);
-      const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
+      const command = parseEdgesCommand(args);
       const exit = await runtime.runPromiseExit(
         Effect.gen(function*() {
-          if (!ACTIONS.some(([name]) => name === action)) return USAGE;
+          if (command._tag === "usage") return command.message;
           const path = yield* Path.Path;
           const project = yield* EdgeProject;
-          if (action === "baseline") {
+          if (command._tag === "baseline") {
             const count = yield* project.acceptBaseline(ctx.cwd, yield* cached(ctx.cwd));
             return `Wrote ${count} known boundary findings to .pi/edges-baseline.json. Run /edges check to see only new findings.`;
           }
 
-          if (action === "check") {
+          if (command._tag === "check") {
             const result = yield* project.check(ctx.cwd, yield* cached(ctx.cwd));
             return formatBoundaryViolations(result.newViolations, result.baselineViolations, result.suppressed, result.rulesChecked);
           }
 
-          if (action === "refresh") {
+          if (command._tag === "refresh") {
             const snapshot = yield* reindex(ctx.cwd);
             return `Indexed ${snapshot.files.size} source files and ${snapshot.packages.length} workspace packages.`;
           }
@@ -248,13 +214,14 @@ export default function(pi: ExtensionAPI) {
           const snapshot = yield* cached(ctx.cwd);
           const { edges: graph } = yield* project.link(snapshot);
 
-          if (action === "file") {
-            const file = rest.join(" ");
-            if (!file) return "Usage: /edges file <path>";
-            const absolute = path.resolve(ctx.cwd, file);
+          const relative = (file: string) => path.relative(ctx.cwd, file);
+          if (command._tag === "file") {
+            const absolute = path.resolve(ctx.cwd, command.path);
             const edges = graph.get(absolute);
-            if (!edges) return `${file}: not found in the current project index`;
-            return edges.length ? report(path.relative(ctx.cwd, absolute), edges) : `${file}: no effects found`;
+            if (!edges) return `${command.path}: not found in the current project index`;
+            return edges.length
+              ? report(relative(absolute), edges.map((e) => toFinding(e, absolute, relative)))
+              : `${command.path}: no effects found`;
           }
 
           const files = [...graph.entries()].flatMap(([file, edges]) =>
@@ -277,7 +244,7 @@ export default function(pi: ExtensionAPI) {
             "Categories:",
             ...[...categories.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => `  ${name}: ${count}`),
           ];
-          if (action === "report") {
+          if (command._tag === "report") {
             lines.push("", "Effectful files:", ...files.slice(0, 80).map(({ file, edges }) =>
               `  ${file} (${edges.length} edges)`,
             ));
@@ -286,7 +253,7 @@ export default function(pi: ExtensionAPI) {
           return lines.join("\n");
         }),
       );
-      const output = Exit.isSuccess(exit) ? exit.value : `pi-edges /edges ${action} failed: ${reason(exit.cause)}`;
+      const output = Exit.isSuccess(exit) ? exit.value : `pi-edges /edges ${command._tag} failed: ${reason(exit.cause)}`;
       // A notification, not a widget: pi truncates widgets after 10 lines.
       if (ctx.hasUI) ctx.ui.notify(output, Exit.isSuccess(exit) ? "info" : "error");
       else process.stdout.write(`${output}\n`);
@@ -316,13 +283,8 @@ export default function(pi: ExtensionAPI) {
         const path = yield* Path.Path;
         const project = yield* EdgeProject;
         const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd));
-        const cwdSlash = `${ctx.cwd.replace(/\/$/, "")}/`;
-
-        const relativeEdges = (absolute: string) => {
-          const found = graph.get(absolute);
-          if (!found) return undefined;
-          return found.map((edge) => ({ ...edge, primitive: edge.primitive.replace(cwdSlash, "") }));
-        };
+        const relativeEdges = (absolute: string) =>
+          graph.get(absolute)?.map((edge) => toFinding(edge, absolute, (file) => path.relative(ctx.cwd, file)));
 
         const lines = paths.map((file) => {
           const edges = relativeEdges(path.resolve(ctx.cwd, file));
@@ -394,7 +356,7 @@ export default function(pi: ExtensionAPI) {
         const result = yield* attempt("finding callers", () => impactAnalysis(linked, path.resolve(ctx.cwd, file), fn));
         const target = `${path.relative(ctx.cwd, result.target.file)}#${result.target.fn}`;
         const effects = result.effects.length
-          ? result.effects.map((edge) => `  ${edge.primitive} [${edge.category}/${edge.confidence}] line ${edge.line}`)
+          ? result.effects.map((e) => toFinding(e, result.target.file, (f) => path.relative(ctx.cwd, f))).map((edge) => `  ${edge.primitive} [${edge.category}/${edge.confidence}] line ${edge.line}`)
           : ["  none detected"];
         const callers = result.callers.length
           ? result.callers.map((caller) =>

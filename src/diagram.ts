@@ -1,17 +1,7 @@
+import { type FunctionId, functionKey, toFinding } from "./edge.js";
 import type { LinkedProject } from "./link.js";
 
-const splitId = (id: string) => {
-  const separator = id.lastIndexOf("#");
-  return { file: id.slice(0, separator), fn: id.slice(separator + 1) };
-};
-
 const label = (value: string) => value.replace(/["\r\n]/g, " ").replace(/[<>]/g, "");
-
-const callPrimitive = (from: string, to: string) => {
-  const source = splitId(from);
-  const target = splitId(to);
-  return source.file === target.file ? `${target.fn}()` : `${target.file}#${target.fn}()`;
-};
 
 /** Render a bounded Mermaid flowchart of resolved calls and terminal effects. */
 export const toMermaid = (
@@ -19,44 +9,40 @@ export const toMermaid = (
   cwd: string,
   maxFunctions = 250,
 ): string => {
-  const functionNames = new Set<string>();
+  const functions = new Map<string, FunctionId>();
+  const add = (id: FunctionId) => functions.set(functionKey(id), id);
   for (const call of linked.calls) {
-    functionNames.add(call.from);
-    functionNames.add(call.to);
+    add(call.from);
+    add(call.to);
   }
-  const terminal: Array<{ from: string; primitive: string; category: string; confidence: string; line: number }> = [];
+  const terminal: Array<{ from: FunctionId; primitive: string; category: string; confidence: string; line: number }> = [];
   for (const [file, edges] of linked.edges) {
     for (const edge of edges) {
-      const from = `${file}#${edge.fn}`;
-      const isCall = linked.calls.some((call) =>
-        call.from === from && call.line === edge.line && callPrimitive(call.from, call.to) === edge.primitive,
-      );
-      if (!isCall) {
-        functionNames.add(from);
-        terminal.push({ from, primitive: edge.primitive, category: edge.category, confidence: edge.confidence, line: edge.line });
-      }
+      if (edge._tag === "Call") continue; // already drawn as a call
+      const from = { file, fn: edge.fn };
+      add(from);
+      terminal.push({ from, ...toFinding(edge, file) });
     }
   }
 
-  const sortedFunctions = [...functionNames].sort();
-  const truncated = sortedFunctions.length > maxFunctions;
-  const included = new Set(sortedFunctions.slice(0, maxFunctions));
-  const ids = new Map([...included].map((id, index) => [id, `f${index}`]));
+  const sorted = [...functions].sort(([, a], [, b]) => a.file.localeCompare(b.file) || a.fn.localeCompare(b.fn));
+  const truncated = sorted.length > maxFunctions;
+  const included = sorted.slice(0, maxFunctions);
+  const ids = new Map(included.map(([key], index) => [key, `f${index}`]));
   const lines = ["flowchart LR"];
-  for (const [name, id] of ids) {
-    const { file, fn } = splitId(name);
+  for (const [key, { file, fn }] of included) {
     const relative = cwd ? file.startsWith(cwd) ? file.slice(cwd.length).replace(/^\//, "") : file : file;
-    lines.push(`  ${id}["${label(relative)}#${label(fn)}"]`);
+    lines.push(`  ${ids.get(key)}["${label(relative)}#${label(fn)}"]`);
   }
   for (const call of linked.calls) {
-    const from = ids.get(call.from);
-    const to = ids.get(call.to);
+    const from = ids.get(functionKey(call.from));
+    const to = ids.get(functionKey(call.to));
     if (from && to) lines.push(`  ${from} -->|L${call.line}|` + ` ${to}`);
   }
 
   const effectIds = new Map<string, string>();
   for (const edge of terminal) {
-    const from = ids.get(edge.from);
+    const from = ids.get(functionKey(edge.from));
     if (!from) continue;
     const key = `${edge.category}|${edge.confidence}|${edge.primitive}`;
     let effectId = effectIds.get(key);

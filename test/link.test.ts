@@ -2,11 +2,12 @@ import { posix } from "node:path";
 import { expect, test } from "vitest";
 import { analyze } from "../src/core.js";
 import { link } from "../src/link.js";
+import { toFinding } from "../src/edge.js";
 
 const run = (files: Record<string, string>) => {
   const project = new Map(Object.entries(files).map(([p, s]) => [p, analyze(p, s)]));
   const graph = link(project, (from, spec) => posix.join(posix.dirname(from), spec));
-  return graph.get("/app.ts")!.map((e) => `${e.fn}:${e.primitive}`);
+  return graph.get("/app.ts")!.map((e) => `${e.fn}:${toFinding(e, "/app.ts").primitive}`);
 };
 const app = "import { save } from './lib'; export const main = () => save();";
 const db = "export const write = () => fetch('/x');";
@@ -59,7 +60,7 @@ test("resolves an imported class constructor", () => {
   };
   const project = new Map(Object.entries(root).map(([path, text]) => [path, analyze(path, text)] as const));
   const graph = link(project, (from, specifier) => posix.join(posix.dirname(from), specifier), [client]);
-  expect(graph.get("/a.ts")?.filter((edge) => edge.fn === "run").map((edge) => [edge.primitive, edge.category]))
+  expect(graph.get("/a.ts")?.filter((edge) => edge.fn === "run").map((edge) => [toFinding(edge, "/a.ts").primitive, edge.category]))
     .toEqual([["/node_modules/@scope/client/index.js#Client.constructor()", "network"]]);
 });
 

@@ -1,9 +1,9 @@
 // Pure: what a local name holds, when it was bound from something effectful.
 import ts from "typescript";
-import type { Category } from "./core.js";
+import type { EffectCategory } from "./edge.js";
 
 /** What an expression produces, if it is a known kind of value: by default an effect category. */
-export type Source<A = Category> = (expression: ts.Expression) => A | undefined;
+export type Source<A = EffectCategory> = (expression: ts.Expression) => A | undefined;
 
 /** Strip the wrappers that do not change which value an expression produces. */
 const unwrap = (expression: ts.Expression): ts.Expression =>
@@ -67,7 +67,7 @@ const declarationOf = (name: string, from: ts.Node): ts.VariableDeclaration | "o
 };
 
 /** What `name` holds at `from`, according to the expression it was initialized with. */
-export const boundValue = <A = Category>(name: string, from: ts.Node, source: Source<A>): A | undefined => {
+export const boundValue = <A = EffectCategory>(name: string, from: ts.Node, source: Source<A>): A | undefined => {
   const declaration = declarationOf(name, from);
   return declaration && declaration !== "other" && declaration.initializer
     ? source(declaration.initializer)

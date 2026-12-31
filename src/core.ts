@@ -1,32 +1,27 @@
 import ts from "typescript";
 import { boundValue, loadedModule, type Source } from "./bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "./effect-library.js";
-import { type Call, taint } from "./graph.js";
-import { unresolved } from "./link.js";
+import { taint } from "./graph.js";
+import { type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "./edge.js";
 import { type Export, type Import, namedExports, namedImports } from "./modules.js";
 import { effectImports, isPure, rootName } from "./pure.js";
 
-export const Category = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console", "unknown"] as const;
-export type Category = (typeof Category)[number];
-export const Confidence = ["high", "medium", "low"] as const;
-export type Confidence = (typeof Confidence)[number];
-
-export interface Edge { fn: string; primitive: string; category: Category; confidence: Confidence; line: number }
+export * from "./edge.js";
 
 export interface EffectRule {
   module: string;
   imports?: ReadonlyArray<string>;
-  category: Category;
+  category: EffectCategory;
 }
 
 // How a name must be used to count: call `x()`, member `a.b`, any `root.*`,
 // argument-less `new X()`, or anything imported from a module.
 type Use = "call" | "member" | "root" | "construct" | "module";
 
-const rules = (use: Use, category: Category, ...names: string[]) =>
+const rules = (use: Use, category: EffectCategory, ...names: string[]) =>
   names.map((name) => [`${use}:${name}`, category] as const);
 
-const RULES: ReadonlyMap<string, Category> = new Map([
+const RULES: ReadonlyMap<string, EffectCategory> = new Map([
   ...rules("call", "network", "fetch"),
   ...rules("call", "timer", "setTimeout", "setInterval", "queueMicrotask"),
   ...rules("member", "clock", "Date.now", "performance.now"),
@@ -46,7 +41,7 @@ const RULES: ReadonlyMap<string, Category> = new Map([
   ...rules("construct", "network", "WebSocket", "XMLHttpRequest", "EventSource"),
 ]);
 
-type Imports = ReadonlyMap<string, Category>;
+type Imports = ReadonlyMap<string, EffectCategory>;
 
 // The rule covering a module, and the custom rule's export allowlist if it has one.
 const moduleRule = (specifier: string, registry: ReadonlyArray<EffectRule>) => {
@@ -69,7 +64,7 @@ const effectSource = (registry: ReadonlyArray<EffectRule>, modules: EffectModule
 };
 
 const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
-  const names = new Map<string, Category>();
+  const names = new Map<string, EffectCategory>();
   for (const s of file.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
     const clause = s.importClause;
@@ -118,10 +113,10 @@ function* walk(node: ts.Node, file: ts.SourceFile, outer: ReadonlyArray<string> 
   for (const child of node.getChildren(file)) yield* walk(child, file, scope);
 }
 
-type Match = Pick<Edge, "primitive" | "category" | "confidence">;
+type Match = Pick<Direct, "primitive" | "category" | "confidence">;
 
-const match = (primitive: string, category: Category | undefined, confidence: Confidence = "high"): Match | undefined =>
-  category && { primitive, category, confidence };
+const match = (primitive: string, category: EffectCategory | undefined): Match | undefined =>
+  category && { primitive, category, confidence: "high" };
 
 const bindingHas = (binding: ts.BindingName, name: string): boolean => {
   if (ts.isIdentifier(binding)) return binding.text === name;
@@ -173,7 +168,7 @@ const isShadowed = (name: string, node: ts.Node): boolean => {
   return false;
 };
 
-const propertyCategory = (full: string, importedCategory: Category | undefined): Category | undefined => {
+const propertyCategory = (full: string, importedCategory: EffectCategory | undefined): EffectCategory | undefined => {
   const parts = full.split(".");
   for (let end = parts.length; end > 0; end--) {
     const prefix = parts.slice(0, end).join(".");
@@ -316,8 +311,8 @@ const resolveLocal = (
 
 // What one file contributes to the graph: its own effects and its outgoing calls.
 export interface Facts {
-  edges: ReadonlyArray<Edge>;
-  calls: ReadonlyArray<Call>;
+  edges: ReadonlyArray<Direct | Unresolved>;
+  calls: ReadonlyArray<{ from: string; to: string; line: number }>;
   // Calls to imported names, resolved once the other files are known.
   pending: ReadonlyArray<{ from: string; local: string; line: number; construction?: boolean }>;
   imports: ReadonlyArray<Import>;
@@ -325,12 +320,16 @@ export interface Facts {
 }
 
 // One file on its own: imported calls stay unknown.
-export const edgesOf = ({ edges, calls, pending }: Facts): Edge[] => {
+export const edgesOf = (path: string, { edges, calls, pending }: Facts): Edge[] => {
   const found = [...edges, ...pending.map((p) => unresolved(p.from, p.local, p.line))];
-  return [...found, ...taint(found, calls)];
+  const inherited = taint(
+    found.map((e) => ({ at: { file: path, fn: e.fn }, category: e.category })),
+    calls.map((c) => ({ from: { file: path, fn: c.from }, to: { file: path, fn: c.to }, line: c.line })),
+  );
+  return [...found, ...inherited.map((i) => i.edge)];
 };
 
-export const findEdges = (path: string, source: string): Edge[] => edgesOf(analyze(path, source));
+export const findEdges = (path: string, source: string): Edge[] => edgesOf(path, analyze(path, source));
 
 export const analyze = (path: string, source: string, registry: ReadonlyArray<EffectRule> = []): Facts => {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
@@ -349,11 +348,11 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     else if ("body" in node && node.body) functions.add(qualified(scope));
   }
 
-  const direct = visits.flatMap(({ node, scope }) => {
+  const direct = visits.flatMap(({ node, scope }): Direct[] => {
     const found = matchNode(node, file, imported, sources, modules);
-    return found ? [{ fn: qualified(scope), ...found, line: lineOf(node) }] : [];
+    return found ? [{ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) }] : [];
   });
-  const calls: Call[] = visits.flatMap(({ node, scope }) =>
+  const calls: Array<Facts["calls"][number]> = visits.flatMap(({ node, scope }) =>
     referenced(node).flatMap((ref) => {
       const to = resolveLocal(ref, scope, functions, containers, file);
       return to ? [{ from: qualified(scope), to, line: lineOf(node) }] : [];
@@ -372,7 +371,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   );
 
   // Calls we cannot account for. Recorded so "no edges" means something.
-  const unknown = visits.flatMap(({ node, scope }): Edge[] => {
+  const unknown = visits.flatMap(({ node, scope }): Unresolved[] => {
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return [];
     const callee = node.expression;
     const known =
@@ -380,14 +379,14 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
       matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
       resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
-    const primitive = `${callee.getText(file).replace(/\s+/g, "").slice(0, 40)}()`;
-    return [{ fn: qualified(scope), primitive, category: "unknown", confidence: "low", line: lineOf(node) }];
+    const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
+    return [unresolved(qualified(scope), name, lineOf(node))];
   });
   return { edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) };
 };
 
 // Confidence and category matter: resolution improvements are new findings.
-export const newEdges = (before: ReadonlyArray<Edge>, after: ReadonlyArray<Edge>): Edge[] =>
+export const newEdges = (before: ReadonlyArray<Finding>, after: ReadonlyArray<Finding>): Finding[] =>
   after.filter((edge) =>
     !before.some((previous) =>
       previous.fn === edge.fn && previous.primitive === edge.primitive &&
@@ -395,5 +394,5 @@ export const newEdges = (before: ReadonlyArray<Edge>, after: ReadonlyArray<Edge>
     )
   );
 
-export const report = (path: string, edges: ReadonlyArray<Edge>): string =>
+export const report = (path: string, edges: ReadonlyArray<Finding>): string =>
   edges.map((e) => `${path}:${e.line} ${e.fn} -> ${e.primitive} [${e.category}/${e.confidence}]`).join("\n");

@@ -3,6 +3,7 @@ import { Effect, FileSystem, Layer } from "effect";
 import { expect, test } from "vitest";
 import { makeCache } from "../src/cache.js";
 import { analyze, edgesOf } from "../src/core.js";
+import { toFinding } from "../src/edge.js";
 import { link } from "../src/link.js";
 
 test("persists, reuses and invalidates by content", async () => {
@@ -10,7 +11,7 @@ test("persists, reuses and invalidates by content", async () => {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     const directory = `${cwd}/.pi/cache/edges`;
-    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map(edgesOf));
+    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map((facts) => edgesOf("a.ts", facts).map((e) => toFinding(e, "a.ts"))));
 
     yield* fs.writeFileString(`${cwd}/a.ts`, "const f = () => fetch('/x');");
     expect((yield* run).map((e) => e.primitive)).toEqual(["fetch"]);
@@ -46,7 +47,7 @@ test("invalidates cached facts when the custom effect registry changes", async (
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/a.ts`, 'import { connect } from "@acme/db"; export const run = () => connect();');
-    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map(edgesOf));
+    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map((facts) => edgesOf("a.ts", facts).map((e) => toFinding(e, "a.ts"))));
     expect((yield* run).map((edge) => edge.category)).toEqual(["unknown"]);
     if (!(yield* fs.exists(`${cwd}/.pi`))) yield* fs.makeDirectory(`${cwd}/.pi`);
     yield* fs.writeFileString(`${cwd}/.pi/edges.json`, JSON.stringify({

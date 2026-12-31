@@ -1,4 +1,4 @@
-import type { Category, Confidence, Edge } from "./core.js";
+import { type Category, type Confidence, type Edge, toFinding } from "./edge.js";
 import type { BoundaryRule, BoundarySuppression } from "./config.js";
 
 export interface BoundaryViolation {
@@ -13,29 +13,6 @@ export interface BoundaryViolation {
   message: string;
 }
 
-const glob = (pattern: string): RegExp => {
-  let source = "^";
-  for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i]!;
-    if (char === "*" && pattern[i + 1] === "*") {
-      if (pattern[i + 2] === "/") {
-        source += "(?:.*/)?";
-        i += 2;
-      } else {
-        source += ".*";
-        i++;
-      }
-    } else if (char === "*") {
-      source += "[^/]*";
-    } else if (char === "?") {
-      source += "[^/]";
-    } else {
-      source += char.replace(/[|\\{}()[\]^$+?.]/g, "\\$&");
-    }
-  }
-  return new RegExp(`${source}$`);
-};
-
 export const checkBoundaries = (
   graph: ReadonlyMap<string, ReadonlyArray<Edge>>,
   rules: ReadonlyArray<BoundaryRule>,
@@ -43,12 +20,13 @@ export const checkBoundaries = (
 ): BoundaryViolation[] => {
   const violations: BoundaryViolation[] = [];
   for (const rule of rules) {
-    const patterns = rule.include.map(glob);
     for (const [absolute, edges] of graph) {
       const file = relativePath(absolute).replace(/\\/g, "/");
-      if (!patterns.some((pattern) => pattern.test(file))) continue;
-      for (const edge of edges) {
-        if (!rule.forbid.includes(edge.category)) continue;
+      if (!rule.include.some((pattern) => pattern.test(file))) continue;
+      for (const found of edges) {
+        if (!rule.forbid.includes(found.category)) continue;
+        // Project-relative, so baselines match on every machine.
+        const edge = toFinding(found, absolute, relativePath);
         violations.push({
           rule: rule.name,
           severity: rule.severity ?? "warning",
@@ -82,7 +60,7 @@ export const applySuppressions = (
   for (const violation of violations) {
     const match = suppressions.find((rule) =>
       (rule.rule === undefined || rule.rule === violation.rule) &&
-      (rule.file === undefined || glob(rule.file).test(violation.file)) &&
+      (rule.file === undefined || rule.file.test(violation.file)) &&
       (rule.fn === undefined || rule.fn === violation.fn) &&
       (rule.primitive === undefined || rule.primitive === violation.primitive) &&
       (rule.category === undefined || rule.category === violation.category),

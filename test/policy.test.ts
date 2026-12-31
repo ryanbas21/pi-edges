@@ -1,19 +1,20 @@
 import { expect, test } from "vitest";
 import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "../src/policy.js";
+import { glob } from "../src/glob.js";
 
 test("matches project-relative glob rules and reports structured violations", () => {
   const graph = new Map([
     ["/repo/src/domain/user.ts", [
-      { fn: "loadUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 7 },
-      { fn: "loadUser", primitive: "console", category: "console" as const, confidence: "high" as const, line: 8 },
+      { _tag: "Direct" as const, fn: "loadUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 7 },
+      { _tag: "Direct" as const, fn: "loadUser", primitive: "console", category: "console" as const, confidence: "high" as const, line: 8 },
     ]],
     ["/repo/src/infrastructure/api.ts", [
-      { fn: "getUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 3 },
+      { _tag: "Direct" as const, fn: "getUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 3 },
     ]],
   ]);
   const rules = [{
     name: "domain-no-network",
-    include: ["src/domain/**/*.ts"],
+    include: [glob("src/domain/**/*.ts")],
     forbid: ["network"] as const,
     severity: "error" as const,
     message: "Inject a network capability instead.",
@@ -27,17 +28,17 @@ test("matches project-relative glob rules and reports structured violations", ()
 
 test("suppresses only matching findings and keeps reasons visible", () => {
   const graph = new Map([["/repo/src/domain/user.ts", [
-    { fn: "loadUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 7 },
-    { fn: "saveUser", primitive: "writeFile", category: "fs" as const, confidence: "high" as const, line: 9 },
+    { _tag: "Direct" as const, fn: "loadUser", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 7 },
+    { _tag: "Direct" as const, fn: "saveUser", primitive: "writeFile", category: "fs" as const, confidence: "high" as const, line: 9 },
   ]]]);
   const violations = checkBoundaries(graph, [{
     name: "domain-no-io",
-    include: ["src/domain/**"],
+    include: [glob("src/domain/**")],
     forbid: ["network", "fs"] as const,
   }], (file) => file.replace("/repo/", ""));
   const result = applySuppressions(violations, [{
     rule: "domain-no-io",
-    file: "src/domain/user.ts",
+    file: glob("src/domain/user.ts"),
     fn: "loadUser",
     primitive: "fetch",
     reason: "Temporary migration exception.",

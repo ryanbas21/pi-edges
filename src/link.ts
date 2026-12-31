@@ -1,5 +1,6 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
-import type { Edge, Facts } from "./core.js";
+import type { Facts } from "./core.js";
+import { type Edge, type FunctionId, unresolved } from "./edge.js";
 import { type Call, taint } from "./graph.js";
 import { candidates, findPackage, type Package } from "./workspace.js";
 
@@ -53,10 +54,6 @@ const resolveModule = (project: Project, packages: ReadonlyArray<Package>, join:
   return undefined;
 };
 
-export const unresolved = (from: string, name: string, line: number): Edge => ({
-  fn: from, primitive: `${name}()`, category: "unknown", confidence: "low", line,
-});
-
 export interface LinkedProject {
   edges: ReadonlyMap<string, ReadonlyArray<Edge>>;
   calls: ReadonlyArray<Call>;
@@ -68,8 +65,8 @@ export const linkDetailed = (
   packages: ReadonlyArray<Package> = [],
 ): LinkedProject => {
   const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
-  const id = (file: string, fn: string) => `${file}#${fn}`;
-  const edges: Edge[] = [];
+  const id = (file: string, fn: string): FunctionId => ({ file, fn });
+  const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
   const calls: Call[] = [];
   const knownFunctions = (file: string) => {
     const names = new Set((project.get(file)?.calls ?? []).map((call) => call.to));
@@ -77,33 +74,25 @@ export const linkDetailed = (
     return names;
   };
   for (const [file, facts] of project) {
-    edges.push(...facts.edges.map((e) => ({ ...e, fn: id(file, e.fn) })));
+    const own = result.get(file)!;
+    for (const edge of facts.edges) own.push(edge);
     calls.push(...facts.calls.map((c) => ({ from: id(file, c.from), to: id(file, c.to), line: c.line })));
     for (const { from, local, line, construction } of facts.pending) {
-      const specifier = facts.imports.find((i) => i.local === local)?.specifier;
-      const target = specifier ? resolve(file, specifier) : undefined;
-      const importedName = facts.imports.find((i) => i.local === local)?.name;
-      const found = target && importedName ? findExport(project, resolve, target, importedName) : undefined;
+      const imported = facts.imports.find((i) => i.local === local);
+      const target = imported ? resolve(file, imported.specifier) : undefined;
+      const found = target && imported ? findExport(project, resolve, target, imported.name) : undefined;
       if (found) {
         // `new f()` runs `f.constructor` if there is one. Exported classes already
         // point at theirs; anything else constructed is just called.
         const constructor = `${found.fn}.constructor`;
         const fn = construction && knownFunctions(found.file).has(constructor) ? constructor : found.fn;
         calls.push({ from: id(file, from), to: id(found.file, fn), line });
-      } else edges.push(unresolved(id(file, from), local, line));
+      } else own.push(unresolved(from, local, line));
     }
   }
-  const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
-  for (const edge of [...edges, ...taint(edges, calls)]) {
-    const separator = edge.fn.indexOf("#");
-    const file = separator >= 0 ? edge.fn.slice(0, separator) : edge.fn;
-    const fn = separator >= 0 ? edge.fn.slice(separator + 1) : edge.fn;
-    // Show a callee from the same file by name, from another file as path#name.
-    const primitive = edge.primitive.replace(`${file}#`, "");
-    const found = result.get(file) ?? [];
-    found.push({ ...edge, fn, primitive });
-    result.set(file, found);
-  }
+  const known = [...result].flatMap(([file, edges]) =>
+    edges.map((e) => ({ at: id(file, e.fn), category: e.category })));
+  for (const { file, edge } of taint(known, calls)) result.get(file)?.push(edge);
   return { edges: result, calls };
 };
 
