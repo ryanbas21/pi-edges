@@ -70,7 +70,7 @@
 
           checksSrc = lib.cleanSourceWith {
             src = self;
-            filter = keep [ "src" "test" ] [
+            filter = keep [ "src" "test" "skills" ] [
               "package.json"
               "pnpm-lock.yaml"
               "pnpm-workspace.yaml"
