@@ -31,16 +31,17 @@ jobs:
           gc-max-store-size-linux: 4G
       - name: Build and test the Nix package
         run: nix build .#default --print-build-logs
-      - name: Verify the npm package contents
+      - name: Verify package and smoke-test installed outputs
         run: |
           nix develop --command bash -euo pipefail -c '
-            cd result/lib/node_modules/pi-edges
+            repo_dir="$PWD"
+            package_dir="$repo_dir/result/lib/node_modules/pi-edges"
+
+            cd "$package_dir"
             npm pack --dry-run --json > /tmp/pi-edges-pack.json
             node -e "const p = JSON.parse(require(\"node:fs\").readFileSync(\"/tmp/pi-edges-pack.json\", \"utf8\"))[0]; if (!p.files.some((f) => f.path === \"dist/src/index.js\")) process.exit(1)"
-          '
-      - name: Smoke-test the compiled Pi extension
-        run: |
-          nix develop --command bash -euo pipefail -c '
+
+            cd "$repo_dir"
             node --input-type=module <<'"'"'NODE'"'"'
             import extension from "./result/lib/node_modules/pi-edges/dist/src/index.js";
             const handlers = {};
@@ -62,10 +63,7 @@ jobs:
             }
             await handlers.session_shutdown();
             NODE
-          '
-      - name: Smoke-test the CLI
-        run: |
-          nix develop --command bash -euo pipefail -c '
+
             ./result/bin/pi-edges --help
             ./result/bin/pi-edges analyze src/index.ts
             ./result/bin/pi-edges check
