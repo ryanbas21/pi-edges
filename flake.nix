@@ -17,92 +17,180 @@
 
   outputs = { self, nixpkgs, rigup, ... }@inputs:
     let
-      base = rigup { inherit inputs; projectUri = "your-org/your-project"; };
+      base = rigup { inherit inputs; projectUri = "ryanbas21/pi-edges"; };
     in
     nixpkgs.lib.recursiveUpdate base {
       packages = nixpkgs.lib.mapAttrs (system: _:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          lib = pkgs.lib;
           pnpm = pkgs.pnpm_12;
-        in {
-          default = pkgs.stdenv.mkDerivation (finalAttrs: {
-            pname = "pi-edges";
-            version = "0.4.1";
-            src = nixpkgs.lib.cleanSource self;
+          version = "0.4.1";
+          root = toString self;
 
-            nativeBuildInputs = [
-              pkgs.nodejs_24
-              pkgs.git
-              pnpm
-              pkgs.pnpmConfigHook
-              pkgs.makeWrapper
+          # Keep the dependency derivation independent of application and test
+          # sources. A test-only edit therefore does not refetch/rebuild deps.
+          dependencySrc = lib.cleanSourceWith {
+            src = self;
+            filter = path: type:
+              let
+                relative = lib.removePrefix "${root}/" (toString path);
+              in
+                builtins.elem relative [
+                  "package.json"
+                  "pnpm-lock.yaml"
+                  "pnpm-workspace.yaml"
+                  ".npmrc"
+                  ".pnpmfile.cjs"
+                ]
+                || relative == "patches"
+                || lib.hasPrefix "patches/" relative;
+          };
+
+          keep = roots: files: path: type:
+            let
+              relative = lib.removePrefix "${root}/" (toString path);
+              inRoots = builtins.any
+                (directory: relative == directory || lib.hasPrefix "${directory}/" relative)
+                roots;
+            in inRoots || builtins.elem relative files;
+
+          buildSrc = lib.cleanSourceWith {
+            src = self;
+            filter = keep [ "src" ] [
+              "package.json"
+              "pnpm-lock.yaml"
+              "pnpm-workspace.yaml"
+              ".npmrc"
+              ".pnpmfile.cjs"
+              "tsconfig.json"
             ];
+          };
 
-            pnpmDeps = pkgs.fetchPnpmDeps {
-              inherit (finalAttrs) pname version src;
-              inherit pnpm;
-              fetcherVersion = 5;
-              hash = "sha256-JFTmoQlL84FehadRHK+DpqAGY/28yIpOVolZxF6LSyw=";
-            };
+          checksSrc = lib.cleanSourceWith {
+            src = self;
+            filter = keep [ "src" "test" ] [
+              "package.json"
+              "pnpm-lock.yaml"
+              "pnpm-workspace.yaml"
+              ".npmrc"
+              ".pnpmfile.cjs"
+              "tsconfig.json"
+              "vitest.config.ts"
+            ];
+          };
 
-            # Build output is required by test/cli.test.ts, so only the
-            # source-level suite can overlap compilation. The standalone
-            # typecheck is redundant: tsc build typechecks this project.
-            # Limit Vitest workers during the overlap to avoid starving
-            # time-sensitive integration tests while tsc is compiling.
+          packageSrc = lib.cleanSourceWith {
+            src = self;
+            filter = keep [ "skills" ] [
+              "package.json"
+              "pnpm-lock.yaml"
+              "pnpm-workspace.yaml"
+              ".npmrc"
+              ".pnpmfile.cjs"
+              "README.md"
+            ];
+          };
+
+          pnpmDeps = pkgs.fetchPnpmDeps {
+            pname = "pi-edges";
+            inherit version;
+            src = dependencySrc;
+            inherit pnpm;
+            fetcherVersion = 5;
+            hash = "sha256-JFTmoQlL84FehadRHK+DpqAGY/28yIpOVolZxF6LSyw=";
+          };
+
+          commonBuildInputs = [
+            pkgs.nodejs_24
+            pkgs.git
+            pnpm
+            pkgs.pnpmConfigHook
+          ];
+
+          # Compile production sources once. Both validation and packaging
+          # consume this output, so test-only and documentation-only edits
+          # don't invalidate TypeScript compilation.
+          compiled = pkgs.stdenv.mkDerivation {
+            pname = "pi-edges-compiled";
+            inherit version;
+            src = buildSrc;
+            nativeBuildInputs = commonBuildInputs;
+            inherit pnpmDeps;
+
             buildPhase = ''
               runHook preBuild
-
-              build_log="$TMPDIR/pi-edges-build.log"
-              unit_log="$TMPDIR/pi-edges-unit-tests.log"
-
-              ( time pnpm run build ) >"$build_log" 2>&1 &
-              build_pid=$!
-              ( time pnpm exec vitest run --exclude test/cli.test.ts --maxWorkers=4 ) >"$unit_log" 2>&1 &
-              unit_pid=$!
-
-              set +e
-              wait "$build_pid"
-              build_status=$?
-              wait "$unit_pid"
-              unit_status=$?
-              set -e
-
-              echo "===== TypeScript build (parallel) ====="
-              cat "$build_log"
-              echo "===== Source-level tests (parallel) ====="
-              cat "$unit_log"
-
-              if [ "$build_status" -ne 0 ] || [ "$unit_status" -ne 0 ]; then
-                echo "Build or source-level tests failed (build=$build_status, tests=$unit_status)"
-                exit 1
-              fi
-
-              echo "===== CLI tests (require compiled dist) ====="
-              time pnpm exec vitest run test/cli.test.ts
-
+              time pnpm run build
               runHook postBuild
             '';
 
+            installPhase = ''
+              runHook preInstall
+              mkdir -p "$out/dist"
+              cp -r dist/. "$out/dist/"
+              runHook postInstall
+            '';
+
             doCheck = false;
+          };
+
+          checks = pkgs.stdenv.mkDerivation {
+            pname = "pi-edges-checks";
+            inherit version;
+            src = checksSrc;
+            nativeBuildInputs = commonBuildInputs;
+            buildInputs = [ compiled ];
+            inherit pnpmDeps;
+
+            preBuild = ''
+              ln -s ${compiled}/dist dist
+            '';
+
+            buildPhase = ''
+              runHook preBuild
+              time pnpm exec vitest run --maxWorkers=4
+              runHook postBuild
+            '';
+
+            installPhase = ''
+              runHook preInstall
+              mkdir -p "$out"
+              touch "$out/validated"
+              runHook postInstall
+            '';
+
+            doCheck = false;
+          };
+
+          default = pkgs.stdenv.mkDerivation {
+            pname = "pi-edges";
+            inherit version;
+            src = packageSrc;
+            nativeBuildInputs = commonBuildInputs ++ [ pkgs.makeWrapper ];
+            buildInputs = [ compiled ];
+            inherit pnpmDeps;
 
             installPhase = ''
               runHook preInstall
               packageDir="$out/lib/node_modules/pi-edges"
               mkdir -p "$packageDir" "$out/bin"
               cp package.json README.md "$packageDir/"
-              cp -r dist skills node_modules "$packageDir/"
+              cp -r ${compiled}/dist skills node_modules "$packageDir/"
               makeWrapper ${pkgs.nodejs_24}/bin/node "$out/bin/pi-edges" \
                 --add-flags "$packageDir/dist/src/cli-main.js"
               runHook postInstall
             '';
 
+            doCheck = false;
+
             meta = {
               description = "TypeScript effect and architecture analysis";
               mainProgram = "pi-edges";
-              platforms = pkgs.lib.platforms.unix;
+              platforms = lib.platforms.unix;
             };
-          });
+          };
+        in {
+          inherit default checks;
         }) base.rigs;
 
       devShells = nixpkgs.lib.mapAttrs (system: rigs:
