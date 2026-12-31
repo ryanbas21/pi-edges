@@ -72,7 +72,7 @@ jobs:
             fixture_dir="$(make_fixture)"
             trap 'rm -rf "$fixture_dir"' EXIT
             cd "$repo_dir"
-            PI_EDGES_SMOKE_FIXTURE="$fixture_dir" time node --input-type=module <<'NODE'
+            time env PI_EDGES_SMOKE_FIXTURE="$fixture_dir" node --input-type=module <<'NODE'
           import extension from "./result/lib/node_modules/pi-edges/dist/src/index.js";
           const handlers = {};
           const registered = {};
