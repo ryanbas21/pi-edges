@@ -13,10 +13,8 @@ export const taint = (
   const direct = new Map<string, Set<Category>>();
   const concrete = new Map<string, Set<Category>>();
   const unknown = new Set<string>();
-  const idByKey = new Map<string, FunctionId>();
   const keyOf = (id: FunctionId) => {
     const key = functionKey(id);
-    idByKey.set(key, id);
     return key;
   };
   const categoriesOf = (map: Map<string, Set<Category>>, id: FunctionId) => {
