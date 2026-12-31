@@ -48,14 +48,11 @@ jobs:
           cat changed-files.txt
           code_changes=false
           while IFS= read -r file; do
-            case "$file" in
-              README.md|docs/*|[!.]*.md)
-                ;;
-              *)
-                code_changes=true
-                break
-                ;;
-            esac
+            if [[ "$file" == "README.md" || "$file" == docs/* || "$file" =~ ^[^/]+\.md$ ]]; then
+              continue
+            fi
+            code_changes=true
+            break
           done < changed-files.txt
           echo "code_changes=${code_changes}" >> "$GITHUB_OUTPUT"
 
