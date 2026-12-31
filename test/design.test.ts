@@ -163,7 +163,7 @@ test("model guidance prefers narrow file/function scopes over repository-wide ou
   expect(tools.find_edges.description).toContain("likely target files");
   expect(tools.find_edges.description).toContain("Do not pass");
   expect(guidelines).toContain("likely target files and immediate collaborators");
-  expect(guidelines).toContain("whole repository");
+  expect(guidelines).toContain("Do not scan the repository to discover scope");
   expect(guidelines).toContain("cheap, targeted find_edges");
   expect(tools.trace_effect.description).toContain("one function");
   expect(tools.impact_analysis.description).toContain("one function");
