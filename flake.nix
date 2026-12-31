@@ -259,21 +259,23 @@
               rm -rf "$fixture_dir"
             }
 
-            pids=(); names=()
-            run_lane() {
-              local name="$1"; shift
-              ( "$@" ) >"$logs_dir/$name.log" 2>&1 &
-              pids+=("$!"); names+=("$name")
-            }
-            run_lane package verify_package
-            run_lane extension smoke_extension
-            run_lane cli smoke_cli
+            verify_package >"$logs_dir/package.log" 2>&1 &
+            package_pid=$!
+            smoke_extension >"$logs_dir/extension.log" 2>&1 &
+            extension_pid=$!
+            smoke_cli >"$logs_dir/cli.log" 2>&1 &
+            cli_pid=$!
+
             result=0
-            for i in "${!pids[@]}"; do
-              if wait "${pids[$i]}"; then echo "${names[$i]} verification passed";
-              else echo "${names[$i]} verification failed"; result=1; fi
-              cat "$logs_dir/${names[$i]}.log"
-            done
+            if wait "$package_pid"; then echo "package verification passed";
+            else echo "package verification failed"; result=1; fi
+            cat "$logs_dir/package.log"
+            if wait "$extension_pid"; then echo "extension verification passed";
+            else echo "extension verification failed"; result=1; fi
+            cat "$logs_dir/extension.log"
+            if wait "$cli_pid"; then echo "CLI verification passed";
+            else echo "CLI verification failed"; result=1; fi
+            cat "$logs_dir/cli.log"
             test "$result" -eq 0
             mkdir -p "$out"
             touch "$out/validated"
