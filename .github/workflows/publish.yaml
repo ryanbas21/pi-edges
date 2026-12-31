@@ -62,7 +62,7 @@ jobs:
           gc-max-store-size-linux: 8G
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
-      - name: Install locked project dependencies
+      - name: Install dependencies (refresh pnpm lockfile metadata if needed)
         run: nix develop --command pnpm install --no-frozen-lockfile
       - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51
 
@@ -97,7 +97,7 @@ jobs:
           gc-max-store-size-linux: 8G
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
-      - name: Install locked project dependencies
+      - name: Install dependencies (refresh pnpm lockfile metadata if needed)
         run: nix develop --command pnpm install --no-frozen-lockfile
       # npm can briefly omit a staged version from package metadata. A retry
       # would then try to stage the same release again and receive a 409. The
