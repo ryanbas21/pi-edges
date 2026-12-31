@@ -22,6 +22,52 @@ pnpm build
 pi -e ./src/index.ts
 ```
 
+## Using pi-edges in pi
+
+You do not have to do anything for the basics. Once installed:
+
+- **The agent uses the tools itself.** `find_edges` before editing, then `trace_effect`, `impact_analysis` and `check_boundaries` as needed.
+- **New effects are flagged automatically.** After an edit or shell command, the warning is appended to that tool's result for the agent.
+
+To look for yourself, type `/edges` in pi's input box and press Enter. Type `/edges ` (with a space) to see the actions as completions.
+
+| Command | Shows |
+| --- | --- |
+| `/edges` or `/edges overview` | How many files and effects, by category |
+| `/edges report` | The overview plus up to 80 files with effects |
+| `/edges file src/user.ts` | Each effect in one file, with function and line |
+| `/edges check` | Violations of your boundary rules |
+| `/edges refresh` | Re-indexes after changes made outside pi |
+| `/edges baseline` | Accepts current violations, so `check` shows new ones separately |
+| `/edges help` | This list |
+
+Output appears as a notification in the conversation view.
+
+A first session:
+
+1. `/edges` to confirm the project was indexed.
+2. `/edges report` to find the files that hold effects.
+3. `/edges file <one of them>` to see which functions.
+4. Ask the agent: "use find_edges on that file and suggest what to move to the edges."
+
+A line such as `app.ts:1 run -> db.ts#save() [network/medium]` means: in `app.ts`, line 1, `run` reaches the network because it calls `save` in `db.ts`.
+
+## When something goes wrong
+
+pi-edges is advisory and never blocks your work. A failed hook is skipped, a failed tool returns an error result to the agent, and each distinct warning is shown once per session.
+
+| Warning | Meaning | What to do |
+| --- | --- | --- |
+| `skipping <file>` | That file could not be analyzed; the rest of the project still is | Common for huge generated files; add them to `.gitignore` if untracked |
+| `invalid project config` | `.pi/edges.json` does not match the schema, so no custom rules apply | Fix the field named in the message |
+| `invalid boundary baseline` | All findings count as new | Run `/edges baseline` again |
+| `ignoring invalid package manifest` | A `package.json` could not be read as a manifest | Check that it is valid JSON |
+| `cache read/write failed` | Analysis still works, just slower | Delete `.pi/cache/edges` if it persists |
+
+## Agent tools
+
+`find_edges` gives targeted, per-file inspection. `trace_effect` follows one function's call path to the direct effect, including supported cross-file imports and workspace package links; pass the file and function name as shown by `find_edges`, with an optional category. `impact_analysis` does the reverse: it lists a function's direct and transitive callers with call-site lines, for statically resolved calls only. `check_boundaries` evaluates your boundary rules, and `export_graph` returns a Mermaid flowchart, as does the CLI's `graph` command.
+
 ## Standalone CLI and CI
 
 The npm package also provides a `pi-edges` executable, implemented with Effect v4's typed CLI API from `effect/cli`, so projects can inspect effects and enforce boundary policies without starting Pi:
@@ -110,22 +156,6 @@ The `find_edges` tool is available to the agent. Pass the source paths to inspec
 The extension also compares project snapshots around likely file mutations. If a change introduces a newly detected effect, it appends an advisory to the tool result, suggesting that the effect be moved to an outer layer and passed in.
 
 The cache is stored under `.pi/cache/edges`, keyed by source content and analyzer version. Cache failures are non-fatal and reported to the console. Built-in single-file edits refresh only the changed source file; shell/patch operations and project manifest/config changes trigger a full re-index.
-
-## Interactive commands
-
-Use `/edges` inside Pi. Results appear in a persistent widget above the editor, so overview and file reports stay visible while you work:
-
-- `/edges` or `/edges overview` — summarize indexed files, effect categories and unresolved calls.
-- `/edges report` — list files that contain effects or unresolved calls.
-- `/edges file src/path.ts` — show the effect edges for one source file.
-- `/edges refresh` — rebuild the project snapshot after external changes.
-- `/edges check` — evaluate configured architecture boundary rules, showing new, known-baseline, and suppressed findings.
-- `/edges baseline` — accept the current unsuppressed boundary findings as the project's baseline.
-- `/edges clear` — clear the persistent effect-map widget.
-
-The `export_graph` tool returns a Mermaid flowchart of resolved call relationships and terminal effect edges. The CLI's `graph` command writes the same diagram to stdout, so it can be saved as a `.mmd` file and rendered by Mermaid-compatible tools.
-
-The `find_edges` tool remains available to the agent for targeted, model-driven inspection. The `trace_effect` tool follows a selected function's call path to the direct effect, including supported cross-file imports and workspace package links. Pass the file and function name as shown by `find_edges`; an optional category narrows the result. The `impact_analysis` tool performs the reverse query: it lists direct and transitive callers of a function, with call-site lines and the effects currently associated with the target. Only statically resolved call sites are included.
 
 ## Built-in library adapters
 

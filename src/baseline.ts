@@ -68,9 +68,7 @@ export const readBaseline = (cwd: string) =>
     if (!(yield* fs.exists(file))) return { version: 1, entries: [] } satisfies BoundaryBaseline;
     const raw = yield* fs.readFileString(file);
     return yield* Schema.decodeUnknownEffect(BaselineSchema)(raw).pipe(
-      Effect.tapError((error) => Effect.sync(() =>
-        console.warn(`[pi-edges] invalid boundary baseline ${file}; treating findings as new: ${String(error)}`),
-      )),
+      Effect.tapError((error) => Effect.logWarning(`[pi-edges] invalid boundary baseline ${file}; treating findings as new: ${String(error)}`)),
       Effect.orElseSucceed(() => ({ version: 1, entries: [] } satisfies BoundaryBaseline)),
     );
   });

@@ -1,20 +1,31 @@
 #!/usr/bin/env node
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { Layer, ManagedRuntime } from "effect";
+import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { Command } from "effect/cli";
 import { cliCommand } from "./cli.js";
+import { loggerLayer } from "./logger.js";
 import { EdgeProject } from "./service.js";
 
+const shown = new Set<string>();
+// Warnings go to stderr: stdout carries reports and `graph > file.mmd`.
 const runtime = ManagedRuntime.make(
-  EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))),
+  EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(
+    NodeServices.layer,
+    NodeCrypto.layerDigest,
+    loggerLayer((message) => {
+      if (!shown.has(message)) process.stderr.write(`${message}\n`);
+      shown.add(message);
+    }),
+  ))),
 );
-const program = Command.runWith(cliCommand, { version: "0.0.0" })(process.argv.slice(2));
+const program = Command.runWith(cliCommand, { version: "0.0.0" })(process.argv.slice(2)).pipe(
+  Effect.catchCause((cause) =>
+    Effect.logError(`[pi-edges] ${String(Cause.squash(cause))}`).pipe(
+      Effect.andThen(Effect.sync(() => { process.exitCode = 2; })),
+    ),
+  ),
+);
 
-try {
-  await runtime.runPromise(program);
-} catch (error) {
-  console.error(`[pi-edges] ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 2;
-} finally {
-  await runtime.dispose();
-}
+const exit = await runtime.runPromiseExit(program);
+if (Exit.isFailure(exit)) process.exitCode = 2;
+await runtime.dispose();
