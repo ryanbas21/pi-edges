@@ -27,11 +27,27 @@ jobs:
     permissions:
       contents: read # to check out the repository (actions/checkout)
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         with:
-          runtime: node@24
-          cache: true
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-release-${{ github.job }}-${{ github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-compile-
+            nix-${{ runner.os }}-release-
+          gc-max-store-size-linux: 8G
+      - name: Add Nix development tools to PATH
+        run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
+      - name: Install locked project dependencies
+        run: nix develop --command pnpm install --frozen-lockfile
       - id: select-mode
         uses: changesets/action/select-mode@v2
 
@@ -47,13 +63,29 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         with:
-          runtime: node@24
-          cache: true
-      - run: pnpm run build
-      - run: pnpm test
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-release-${{ github.job }}-${{ github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-compile-
+            nix-${{ runner.os }}-release-
+          gc-max-store-size-linux: 8G
+      - name: Add Nix development tools to PATH
+        run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
+      - name: Install locked project dependencies
+        run: nix develop --command pnpm install --frozen-lockfile
+      - run: nix develop --command pnpm run build
+      - run: nix develop --command pnpm test
       - uses: changesets/action/version@v2
 
   # Releasing contents (tags and GitHub Releases) and the npm OIDC token belong
@@ -68,13 +100,29 @@ jobs:
       contents: write # to publish tags and releases (changesets/action)
       id-token: write # for npm trusted publishing (changesets/action)
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
         with:
-          runtime: node@24
-          cache: true
-      - run: pnpm run build
-      - run: pnpm test
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-release-${{ github.job }}-${{ github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-compile-
+            nix-${{ runner.os }}-release-
+          gc-max-store-size-linux: 8G
+      - name: Add Nix development tools to PATH
+        run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
+      - name: Install locked project dependencies
+        run: nix develop --command pnpm install --frozen-lockfile
+      - run: nix develop --command pnpm run build
+      - run: nix develop --command pnpm test
       # npm can briefly omit a staged version from package metadata. A retry
       # would then try to stage the same release again and receive a 409. The
       # release tag is created only after the initial staged publish succeeds,
