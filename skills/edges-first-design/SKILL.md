@@ -1,6 +1,6 @@
 ---
 name: edges-first-design
-description: Plan a TypeScript or JavaScript change around existing effect edges. Use when implementing a feature, refactoring, fixing a bug, or adding behavior in TS/JS — the pi-edges tools are available and the task is code change, not a question, review, or diagram request.
+description: Plan a TypeScript or JavaScript code change when it may add, move, or depend on side effects such as network, database, filesystem, storage, process, clock, randomness, timers, logging, or external state. Use before designing features, bug fixes, or refactors that touch effect ownership or architectural boundaries; skip questions, reviews, docs-only edits, and obviously pure isolated changes.
 ---
 
 # Edges-first design
@@ -12,14 +12,26 @@ Pi-edges helps keep TypeScript/JavaScript code organized around a **core/shell b
 
 The analyzer maps recognized effects to functions, follows statically resolved local and supported cross-file calls, and reports unresolved calls separately. Its output is architectural guidance, not a proof of purity. A core/shell map is a working hypothesis, not a definitive classification: no reported edge means no recognized effect was found in the analyzed scope, not that arbitrary behavior has been proven pure.
 
-**Run this before implementation, during planning, for TS/JS code changes.** The default is a small reconnaissance pass before deciding where and how to implement—not a post-hoc audit. Do not run it for questions, reviews, docs-only changes, or diagram requests.
+**Run this before implementation when the task could change where observable behavior happens.** Good triggers include adding or moving API/database/filesystem calls, persistence, authentication, caching, message publishing, process work, timers, logging, clock/random access, or external-state mutation; refactoring a service/repository/controller/domain function; and changing a shared function's dependencies or purity. A narrow find_edges scan is the cheap first step.
+
+Do not run it for questions, reviews, docs-only changes, comments/formatting, diagram requests, or obviously isolated pure transformations where no effect boundary is in question. If the relevance is uncertain, inspect only the likely target files; do not launch a repository-wide scan.
+
+## Quick trigger guide
+
+| If the task is… | Reach for pi-edges? | First useful action |
+| --- | --- | --- |
+| Adding an API, database, filesystem, storage, messaging, process, timer, or telemetry interaction | Yes | find_edges on the likely implementation files |
+| Moving/refactoring a service, repository, controller, hook, or domain function | Yes, if ownership or callers may change | find_edges, then one trace_effect or impact_analysis if needed |
+| Fixing behavior involving external state, time, randomness, or mutation | Usually | Inspect the function and its immediate collaborators |
+| Changing a shared function's dependencies or purity | Yes | impact_analysis after the initial file scan |
+| Editing docs, comments, formatting, or an isolated pure algorithm | Usually no | Skip unless the change unexpectedly crosses an effect boundary |
 
 ## Workflow
 
 ### Before implementation: build a small architectural map
 
 1. **Identify the likely change surface.** Use the task description and ordinary symbol/file search to find the files that own the behavior and their immediate collaborators. Do not scan the repository just to discover scope.
-2. **Run `find_edges` before designing the change.** Pass the relevant source paths. This is the key planning step: learn which functions have direct effects, which inherit effects, and which have unresolved calls.
+2. **Run `find_edges` before designing the change when an effect boundary may be involved.** Pass only the likely target files and immediate collaborators. This is the cheap first step: learn which functions have direct effects, which inherit effects, and which have unresolved calls.
 3. **Separate core from shell.**
    - **Functional core:** functions that transform supplied values into results without performing effects. These are the best place for business rules and deterministic decisions.
    - **Imperative shell:** functions that acquire capabilities, perform I/O or mutations, read clocks/randomness, log, or orchestrate effectful work.
