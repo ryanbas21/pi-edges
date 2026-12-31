@@ -100,7 +100,7 @@ test("planning tools come first, with when/why descriptions and find_edges guide
   expect(Object.keys(tools)).toEqual(["find_edges", "trace_effect", "impact_analysis", "check_boundaries", "export_graph"]);
   expect(tools.find_edges.promptSnippet).toContain("before editing");
   const guidelines = tools.find_edges.promptGuidelines.join("\n");
-  expect(guidelines).toContain("Before designing a TS/JS change");
+  expect(guidelines).toContain("Use find_edges before designing a TS/JS change");
   expect(guidelines).toContain("Concrete triggers include");
   expect(guidelines).toContain("Skip questions");
   expect(guidelines).toContain("cheap, targeted find_edges");
@@ -162,9 +162,9 @@ test("model guidance prefers narrow file/function scopes over repository-wide ou
   const guidelines = tools.find_edges.promptGuidelines.join("\n");
   expect(tools.find_edges.description).toContain("likely target files");
   expect(tools.find_edges.description).toContain("Do not pass");
-  expect(guidelines).toContain("only the files you expect to edit");
+  expect(guidelines).toContain("likely target files and immediate collaborators");
   expect(guidelines).toContain("whole repository");
-  expect(guidelines).toContain("narrow");
+  expect(guidelines).toContain("cheap, targeted find_edges");
   expect(tools.trace_effect.description).toContain("one function");
   expect(tools.impact_analysis.description).toContain("one function");
   expect(tools.export_graph.description).toContain("whole call graph");
