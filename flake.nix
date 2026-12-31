@@ -144,7 +144,7 @@
             inherit pnpmDeps;
 
             preBuild = ''
-              ln -s ${compiled}/dist dist
+              cp -r ${compiled}/dist ./dist
             '';
 
             buildPhase = ''
@@ -191,7 +191,7 @@
             };
           };
         in {
-          inherit default checks;
+          inherit compiled default checks;
         }) base.rigs;
 
       devShells = nixpkgs.lib.mapAttrs (system: rigs:
