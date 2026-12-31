@@ -1,5 +1,13 @@
 # pi-edges
 
+## 0.4.1
+
+### Patch Changes
+
+- [#49](https://github.com/ryanbas21/pi-edges/pull/49) [`a798087`](https://github.com/ryanbas21/pi-edges/commit/a7980874c3a180b878663107232fd2b3e5beabc7) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Parse instead of validate: edges and function ids are structured types. Fixes missed effects in paths containing `#`, mis-split private methods, and absolute paths in baselines. Re-run `pi-edges baseline` if yours has cross-file entries. An `effects` rule with category `unknown` is now rejected.
+
+- [#48](https://github.com/ryanbas21/pi-edges/pull/48) [`ecc6d0b`](https://github.com/ryanbas21/pi-edges/commit/ecc6d0bd02d5c89f9bb065c478f0b7e0ac2efdeb) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Stop writing over pi's input box, and never reject into pi: failures are typed Effect errors, warnings go through pi's notifications, and one unparseable file no longer fails the index or blocks tools. `/edges` output is no longer truncated, gains `help` and completions, and `clear` is gone. CLI warnings now go to stderr.
+
 ## 0.4.0
 
 ### Minor Changes
