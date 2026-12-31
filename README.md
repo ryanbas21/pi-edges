@@ -1,6 +1,8 @@
 # pi-edges
 
-**Keep side effects at the edges of your TypeScript/JavaScript codebase.** pi-edges maps effects to functions, follows local calls and workspace imports, and warns when an edit introduces a new effect.
+**Find and track side effects in ordinary TypeScript and JavaScript code.** pi-edges is a TypeScript/JavaScript effect detector: it identifies functions that perform observable work (such as network requests, filesystem access, database operations, process interaction, timers, logging and state mutation), follows local calls and workspace imports to show how that work propagates, and warns when an edit introduces a new effect.
+
+Here, *effect* means a side effect or interaction with the outside world in the general programming-language sense. **pi-edges is not an Effect-TS detector and does not require Effect-TS.** It is intended for everyday TypeScript/JavaScript applications, whether they use React, Node.js, a functional style, Effect-TS, another library, or no particular framework. Effect-TS-specific execution patterns are one supported set of recognition rules, not the definition of an effect or the focus of the product.
 
 It is a Pi coding-agent extension: the agent can ask where effects live, and the extension can point out when a change moves I/O or other runtime effects deeper into business logic.
 
@@ -70,7 +72,7 @@ pi-edges is advisory and never blocks your work. A failed hook is skipped, a fai
 
 ## Standalone CLI and CI
 
-The npm package also provides a `pi-edges` executable, implemented with Effect v4's typed CLI API from `effect/cli`, so projects can inspect effects and enforce boundary policies without starting Pi:
+The npm package also provides a standalone `pi-edges` executable, so projects can inspect effects and enforce boundary policies without starting Pi. Its CLI implementation uses Effect v4's typed CLI API (`effect/cli`); that is an implementation detail and does not mean the analyzer targets the Effect-TS programming model:
 
 ```bash
 # Analyze selected files (or the whole indexed project)
@@ -103,27 +105,46 @@ The analyzer currently recognizes these effect categories:
 | `storage` | browser storage APIs |
 | `dom` | browser document, navigator and location APIs |
 | `console` | console access |
-| `run` | `Effect.run*`, `ManagedRuntime` runs, `runMain` |
+| `run` | Recognized Effect-TS execution boundaries such as `Effect.run*`, `ManagedRuntime` runs and `runMain` (library-specific recognition) |
 | `unknown` | calls the syntactic analyzer cannot confidently classify |
 
 `require()` and dynamic `import()` of a recognized module count the same as a static import.
 
-### Edges in Effect code
+### What counts as an effect?
 
-An Effect value only describes work, so the edge is where it is run: `Effect.run*` (such as `runPromise`, `runSync` and `runFork`), `run*` on a `ManagedRuntime`, and `runMain`.
-
-Raw side effects in plain code are edges too, because they execute without any run:
+An effect is behavior that interacts with or changes something outside a function's local computation. This applies to ordinary TypeScript/JavaScript; no effect system or special return type is required.
 
 ```ts
-const save = (id: string) => {
-  console.log("saving", id) // edge: runs as soon as save(id) is called
-  return Effect.log("saved") // not an edge: only a description
+async function loadUser(id: string) {
+  const response = await fetch(`/api/users/${id}`) // network effect
+  return response.json()
+}
+
+function saveUser(user: User) {
+  localStorage.setItem(user.id, JSON.stringify(user)) // storage effect
+}
+
+function calculateTotal(items: Item[]) {
+  return items.reduce((sum, item) => sum + item.price, 0) // no recognized effect
 }
 ```
 
-Using `Console`, `Clock`, `Random` or a service inside an Effect is not an edge, and neither is forking within a program (`forkChild`, `forkScoped`). A raw `console.log` inside `Effect.gen` is also not a misplaced edge: it waits for the run. It does bypass Effect's services, which is a job for a linter.
+The analyzer recognizes effectful APIs and imports, then propagates those effects through statically followed function calls. The examples above are representative, not an exhaustive definition: projects can add their own library and application-specific rules through the custom effect registry.
 
-These are reported in the `run` category. Recognition is syntactic: a `ManagedRuntime` is only recognized when it is created with `ManagedRuntime.make` in the same file, so an imported runtime stays `unknown`. Every callback passed to an Effect module is treated as deferred.
+### Effect-TS execution boundaries (one supported integration)
+
+The `run` category includes syntactic recognition for Effect-TS execution boundaries such as `Effect.run*` (for example `runPromise`, `runSync` and `runFork`), `run*` on a `ManagedRuntime`, and `runMain`. This is a library-specific adapter; it is not what pi-edges means by *effect* generally.
+
+For Effect-TS programs, an Effect value describes work, so the execution boundary is where that description is run. Raw side effects in ordinary code are still effects independently of Effect-TS:
+
+```ts
+const save = (id: string) => {
+  console.log("saving", id) // ordinary console effect
+  return Effect.log("saved") // Effect-TS description of work
+}
+```
+
+Recognition of Effect-TS execution boundaries is syntactic: a `ManagedRuntime` is only recognized when it is created with `ManagedRuntime.make` in the same file, so an imported runtime may remain `unknown`. This integration does not change the general-purpose TypeScript/JavaScript scope of the detector.
 
 Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints.
 
@@ -236,7 +257,7 @@ These labels describe confidence in the analyzer's classification path, not runt
 
 ## What the analysis means
 
-This is a **static, syntactic architecture aid**, not a proof of purity or a security boundary.
+This is a **static TypeScript/JavaScript effect and architecture analyzer**, not a proof of purity or a security boundary. It is not specific to Effect-TS or any other framework.
 
 - `unknown` means the analyzer could not resolve or classify a call; it does not mean the call is pure.
 - The analyzer does not yet use TypeScript's full `TypeChecker`, so aliases, dynamic dispatch, dependency injection and complex symbol resolution can remain unresolved.
