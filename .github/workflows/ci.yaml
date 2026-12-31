@@ -33,7 +33,7 @@ jobs:
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
         with:
           primary-key: nix-${{ runner.os }}-compile-${{ github.event.pull_request.head.sha || github.sha }}
-          restore-prefixes-all-matches: |
+          restore-prefixes-first-match: |
             nix-${{ runner.os }}-compile-
           gc-max-store-size-linux: 8G
       - name: Build shared compiled output
@@ -59,7 +59,7 @@ jobs:
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
         with:
           primary-key: nix-${{ runner.os }}-compile-${{ github.event.pull_request.head.sha || github.sha }}
-          restore-prefixes-all-matches: |
+          restore-prefixes-first-match: |
             nix-${{ runner.os }}-compile-
           gc-max-store-size-linux: 8G
       - name: Run tests against shared compiled output
@@ -85,7 +85,7 @@ jobs:
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
         with:
           primary-key: nix-${{ runner.os }}-compile-${{ github.event.pull_request.head.sha || github.sha }}
-          restore-prefixes-all-matches: |
+          restore-prefixes-first-match: |
             nix-${{ runner.os }}-compile-
           gc-max-store-size-linux: 8G
       - name: Build package and run hermetic installed-artifact checks
