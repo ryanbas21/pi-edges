@@ -106,7 +106,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - id: pr-status
-        uses: changesets/action/pr-status@v2
-      - uses: changesets/action/pr-comment@v2
+        uses: changesets/action/pr-status@22ccf9aa43179fe9e27dc62e575971d28cce197c
+      - uses: changesets/action/pr-comment@22ccf9aa43179fe9e27dc62e575971d28cce197c
         with:
           body: ${{ steps.pr-status.outputs.comment-body }}
