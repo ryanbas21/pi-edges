@@ -76,7 +76,7 @@
 
           packageSrc = lib.cleanSourceWith {
             src = self;
-            filter = keep [ "skills" ] [
+            filter = keep [ "src" "skills" ] [
               "package.json"
               "pnpm-lock.yaml"
               "pnpm-workspace.yaml"
@@ -171,7 +171,7 @@
               packageDir="$out/lib/node_modules/pi-edges"
               mkdir -p "$packageDir" "$out/bin"
               cp package.json README.md "$packageDir/"
-              cp -r ${compiled}/dist skills node_modules "$packageDir/"
+              cp -r ${compiled}/dist src skills node_modules "$packageDir/"
               makeWrapper ${pkgs.nodejs_24}/bin/node "$out/bin/pi-edges" \
                 --add-flags "$packageDir/dist/src/cli-main.js"
               runHook postInstall
@@ -215,7 +215,7 @@
             verify_package() {
               cd "$package_dir"
               npm pack --dry-run --json > "$logs_dir/package.json"
-              node -e "const p = JSON.parse(require('node:fs').readFileSync('$logs_dir/package.json', 'utf8'))[0]; if (!p.files.some((f) => f.path === 'dist/src/index.js')) process.exit(1)"
+              node -e "const p = JSON.parse(require('node:fs').readFileSync('$logs_dir/package.json', 'utf8'))[0]; if (!p.files.some((f) => f.path === 'src/index.ts')) process.exit(1)"
             }
 
             smoke_extension() {
