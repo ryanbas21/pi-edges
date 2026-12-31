@@ -37,6 +37,7 @@ jobs:
             repo_dir="$PWD"
             package_dir="$repo_dir/result/lib/node_modules/pi-edges"
             fixture_dir="$(mktemp -d)"
+            export PI_EDGES_SMOKE_FIXTURE="$fixture_dir"
             trap '"'"'rm -rf "$fixture_dir"'"'"' EXIT
 
             mkdir -p "$fixture_dir/src"
@@ -81,7 +82,6 @@ jobs:
             NODE
             echo "::endgroup::"
 
-            export PI_EDGES_SMOKE_FIXTURE="$fixture_dir"
             cd "$fixture_dir"
             echo "::group::Smoke-test packaged CLI"
             time "$repo_dir/result/bin/pi-edges" --help
