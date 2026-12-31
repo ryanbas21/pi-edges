@@ -23,6 +23,7 @@
   },
   "files": [
     "dist",
+    "src",
     "!dist/*.test.ts",
     "!dist/.tsbuildinfo",
     "!dist/test/*"
@@ -30,7 +31,7 @@
   "exports": "./dist/src/index.js",
   "pi": {
     "extensions": [
-      "./dist/src/index.js"
+      "./src/index.ts"
     ],
     "skills": [
       "./skills"
@@ -42,7 +43,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@effect/platform-node": "^4.2.1",
+    "@effect/platform-node": "4.2.1",
     "effect": "4.2.1",
     "typescript": "6.0.3"
   },
