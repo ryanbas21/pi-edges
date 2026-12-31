@@ -153,7 +153,29 @@ Effects are propagated through local function calls, including recursive call gr
 
 Static imports, literal `require("...")` calls, and literal dynamic `import("...")` calls can contribute module-based effect recognition. A lexically shadowed `require` is not treated as Node's module loader. Process-related recognition includes supported process and child-process APIs, including recognized stream-related operations; it is still syntax- and API-pattern-based rather than a general model of arbitrary stream pipelines.
 
-## How an agent should use it
+## When an agent should reach for it
+
+Use pi-edges when the implementation decision could change **where observable behavior happens**. The first call should be a small scan of the likely files, not a repository-wide audit.
+
+| Task | Why inspect first? |
+| --- | --- |
+| Add or change an API endpoint, HTTP client, database query, filesystem operation, or message publisher | Find the existing shell/adapter that owns the I/O and avoid introducing another effect owner. |
+| Add authentication, persistence, caching, telemetry, background work, or process integration | See how the new external interaction should fit the existing call paths. |
+| Refactor or move a service, repository, controller, hook, or domain function | Check direct effects and inherited effects before changing the boundary. |
+| Fix a bug involving external state, time, randomness, or mutation | Trace the effect to its origin rather than treating the visible caller as the owner. |
+| Change a shared function's purity or dependencies | Check its callers before changing its contract. |
+
+Skip the scan for questions, docs-only changes, comments/formatting, and obviously isolated pure transformations where no effect boundary or call ownership is in question. If uncertain, a targeted find_edges call is the cheap first step.
+
+### The agent workflow
+
+1. Find the likely target files with ordinary code search; do not use pi-edges to discover the entire repository.
+2. Call find_edges on those files and immediate collaborators **before choosing the design**.
+3. Use trace_effect for one suspicious path or impact_analysis for one function whose callers affect the decision.
+4. Implement at the existing effect boundary where possible; pass values or capabilities into core logic.
+5. Re-run find_edges on changed files and check_boundaries when policies are configured. The extension also compares snapshots around supported file mutations and appends warnings for newly detected effects.
+
+The agent should be able to answer: what effect is involved, where it originates, how it reaches the target, and which module should own it. A missing finding is not proof of purity; review unresolved calls that could change the design.
 
 Run pi-edges **before implementation, during planning**, not only after a change has introduced an effect. Start with the files and functions relevant to the requested work and ask four questions:
 
