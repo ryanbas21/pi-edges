@@ -36,7 +36,8 @@
               let
                 relative = lib.removePrefix "${root}/" (toString path);
               in
-                builtins.elem relative [
+                path == self
+                || builtins.elem relative [
                   "package.json"
                   "pnpm-lock.yaml"
                   "pnpm-workspace.yaml"
@@ -53,7 +54,7 @@
               inRoots = builtins.any
                 (directory: relative == directory || lib.hasPrefix "${directory}/" relative)
                 roots;
-            in inRoots || builtins.elem relative files;
+            in path == self || inRoots || builtins.elem relative files;
 
           buildSrc = lib.cleanSourceWith {
             src = self;
