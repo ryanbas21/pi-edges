@@ -1,4 +1,4 @@
-import type { Edge } from "./core.js";
+import { type Edge, type FunctionId, functionKey } from "./edge.js";
 import type { LinkedProject } from "./link.js";
 
 export interface ImpactCaller {
@@ -9,49 +9,46 @@ export interface ImpactCaller {
 }
 
 export interface ImpactResult {
-  target: { file: string; fn: string };
+  target: FunctionId;
   effects: ReadonlyArray<Edge>;
   callers: ReadonlyArray<ImpactCaller>;
 }
 
-const splitId = (id: string): { file: string; fn: string } => {
-  const separator = id.lastIndexOf("#");
-  return { file: id.slice(0, separator), fn: id.slice(separator + 1) };
-};
-
 /** Find all statically resolved callers, nearest first, including transitive callers. */
 export const impactAnalysis = (linked: LinkedProject, file: string, fn: string): ImpactResult => {
-  const targetId = `${file}#${fn}`;
-  const reverse = new Map<string, Array<{ from: string; line: number }>>();
+  const target = { file, fn };
+  const reverse = new Map<string, Array<{ from: FunctionId; line: number }>>();
   for (const call of linked.calls) {
-    const callers = reverse.get(call.to) ?? [];
+    const key = functionKey(call.to);
+    const callers = reverse.get(key) ?? [];
     callers.push({ from: call.from, line: call.line });
-    reverse.set(call.to, callers);
+    reverse.set(key, callers);
   }
 
-  const seen = new Set([targetId]);
-  const queue: Array<{ id: string; depth: number }> = [{ id: targetId, depth: 0 }];
-  const found = new Map<string, { depth: number; callSites: number[] }>();
+  const seen = new Set([functionKey(target)]);
+  const queue: Array<{ id: FunctionId; depth: number }> = [{ id: target, depth: 0 }];
+  const found = new Map<string, FunctionId & { depth: number; callSites: number[] }>();
   while (queue.length) {
     const current = queue.shift()!;
-    for (const call of reverse.get(current.id) ?? []) {
-      const existing = found.get(call.from);
+    for (const call of reverse.get(functionKey(current.id)) ?? []) {
+      const key = functionKey(call.from);
+      const existing = found.get(key);
       if (existing) {
         existing.callSites.push(call.line);
         continue;
       }
       const depth = current.depth + 1;
-      found.set(call.from, { depth, callSites: [call.line] });
-      if (!seen.has(call.from)) {
-        seen.add(call.from);
+      found.set(key, { ...call.from, depth, callSites: [call.line] });
+      if (!seen.has(key)) {
+        seen.add(key);
         queue.push({ id: call.from, depth });
       }
     }
   }
 
-  const callers = [...found.entries()]
-    .map(([id, value]) => ({ ...splitId(id), ...value, callSites: [...new Set(value.callSites)].sort((a, b) => a - b) }))
+  const callers = [...found.values()]
+    .map((caller) => ({ ...caller, callSites: [...new Set(caller.callSites)].sort((a, b) => a - b) }))
     .sort((a, b) => a.depth - b.depth || a.file.localeCompare(b.file) || a.fn.localeCompare(b.fn));
   const effects = (linked.edges.get(file) ?? []).filter((edge) => edge.fn === fn);
-  return { target: { file, fn }, effects, callers };
+  return { target, effects, callers };
 };

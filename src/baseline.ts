@@ -27,7 +27,7 @@ const BaselineSchema = Schema.fromJsonString(Schema.Struct({
 }));
 
 const keyOf = (entry: BaselineEntry) =>
-  [entry.rule, entry.file, entry.fn, entry.primitive, entry.category].join("|");
+  JSON.stringify([entry.rule, entry.file, entry.fn, entry.primitive, entry.category]);
 
 export const createBaseline = (violations: ReadonlyArray<BoundaryViolation>): BoundaryBaseline => {
   const entries = new Map<string, BaselineEntry>();

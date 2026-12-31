@@ -1,6 +1,6 @@
 // Pure: what counts as a side effect when a file uses the Effect library.
 import ts from "typescript";
-import type { Category } from "./core.js";
+import type { EffectCategory } from "./edge.js";
 
 /** Local name -> Effect module it refers to, e.g. `FS` -> `FileSystem`. */
 export type EffectModules = ReadonlyMap<string, string>;
@@ -22,11 +22,11 @@ export const effectModules = (file: ts.SourceFile): EffectModules =>
     }),
   );
 
-const only = (category: Category, ...members: string[]) => (member: string) =>
+const only = (category: EffectCategory, ...members: string[]) => (member: string) =>
   members.includes(member) ? category : undefined;
 
 // Members that perform an effect when the resulting Effect runs.
-const MEMBERS: Record<string, (member: string) => Category | undefined> = {
+const MEMBERS: Record<string, (member: string) => EffectCategory | undefined> = {
   // Keep this list intentional: namespace configuration and layer members are pure.
   Console: only("console", "log", "logTrace", "logDebug", "logInfo", "logWarning", "logError", "logFatal", "logWithLevel"),
   Random: only("random", "next", "nextBoolean", "nextInt", "nextRange", "nextIntBetween", "shuffle"),
@@ -38,7 +38,7 @@ const MEMBERS: Record<string, (member: string) => Category | undefined> = {
 };
 
 // Services that stand for a capability. Asking for one is what makes a function effectful.
-const SERVICES: Record<string, Category> = {
+const SERVICES: Record<string, EffectCategory> = {
   FileSystem: "fs",
   ChildProcessSpawner: "process",
   Stdio: "process",
@@ -55,7 +55,7 @@ const moduleMember = (expression: ts.Expression, modules: EffectModules): readon
 };
 
 /** The effect of referring to `Module.member`: an effectful operation or a service tag. */
-export const effectMember = (expression: ts.Expression, modules: EffectModules): Category | undefined => {
+export const effectMember = (expression: ts.Expression, modules: EffectModules): EffectCategory | undefined => {
   const found = moduleMember(expression, modules);
   if (!found) return undefined;
   const [module, member] = found;
@@ -88,7 +88,7 @@ const acquired = (expression: ts.Expression, modules: EffectModules): string | u
   return undefined;
 };
 
-export const serviceCategory = (expression: ts.Expression, modules: EffectModules): Category | undefined =>
+export const serviceCategory = (expression: ts.Expression, modules: EffectModules): EffectCategory | undefined =>
   SERVICES[acquired(expression, modules) ?? ""];
 
 /** `Path` is a service too, but everything on it is pure. */

@@ -1,4 +1,4 @@
-import type { Category, Confidence, Edge } from "./core.js";
+import { type Category, type Confidence, type Edge, type FunctionId, functionKey, toFinding } from "./edge.js";
 
 export interface TraceStep {
   file: string;
@@ -13,20 +13,6 @@ export interface EffectTrace {
 }
 
 type Graph = ReadonlyMap<string, ReadonlyArray<Edge>>;
-
-const callee = (primitive: string, file: string, graph: Graph): { file: string; fn: string } | undefined => {
-  if (!primitive.endsWith("()")) return undefined;
-  const name = primitive.slice(0, -2);
-  const separator = name.lastIndexOf("#");
-  if (separator >= 0) {
-    const targetFile = name.slice(0, separator);
-    const targetFn = name.slice(separator + 1);
-    return graph.has(targetFile) && graph.get(targetFile)!.some((edge) => edge.fn === targetFn)
-      ? { file: targetFile, fn: targetFn }
-      : undefined;
-  }
-  return graph.get(file)?.some((edge) => edge.fn === name) ? { file, fn: name } : undefined;
-};
 
 /**
  * Find concrete paths from a function to terminal effect primitives.
@@ -45,12 +31,12 @@ export const traceEffects = (
     category: Category,
     seen: ReadonlySet<string>,
   ): EffectTrace[] => {
-    const key = `${currentFile}#${currentFn}`;
+    const key = functionKey({ file: currentFile, fn: currentFn });
     if (seen.has(key)) return [];
     const nextSeen = new Set(seen).add(key);
     const edges = graph.get(currentFile)?.filter((edge) => edge.fn === currentFn && edge.category === category) ?? [];
     return edges.flatMap((edge) => {
-      const target = callee(edge.primitive, currentFile, graph);
+      const target: FunctionId | undefined = edge._tag === "Call" ? edge.target : undefined;
       if (target) {
         const nested = visit(target.file, target.fn, category, nextSeen);
         if (nested.length) {
@@ -63,7 +49,7 @@ export const traceEffects = (
       return [{
         category,
         steps: [{ file: currentFile, fn: currentFn, line: edge.line }],
-        effect: { primitive: edge.primitive, confidence: edge.confidence, line: edge.line },
+        effect: { primitive: toFinding(edge, currentFile).primitive, confidence: edge.confidence, line: edge.line },
       }];
     });
   };
@@ -76,7 +62,12 @@ export const traceEffects = (
   const traces = categories.flatMap((category) => visit(file, fn, category, new Set()));
   const unique = new Map<string, EffectTrace>();
   for (const trace of traces) {
-    const key = `${trace.category}|${trace.steps.map((step) => `${step.file}#${step.fn}:${step.line}`).join(">") }|${trace.effect.primitive}:${trace.effect.line}`;
+    const key = JSON.stringify([
+      trace.category,
+      trace.steps.map((step) => [step.file, step.fn, step.line]),
+      trace.effect.primitive,
+      trace.effect.line,
+    ]);
     unique.set(key, trace);
   }
   return [...unique.values()];

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { analyze, edgesOf, findEdges, newEdges } from "../src/core.js";
+import { toFinding } from "../src/edge.js";
 
-const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${e.primitive}`);
+const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${toFinding(e, "a.ts").primitive}`);
 
 test("pure code has no edges", () => {
   expect(names("export const add = (a: number, b: number) => a + b;")).toEqual([]);
@@ -142,7 +143,7 @@ test("does not treat a shadowed window object as the browser global", () => {
 test("classifies custom module imports with aliases from the project registry", () => {
   const source = 'import { PrismaClient as Client, createClient as makeClient, unrelated } from "@acme/db"; const run = () => { new Client(); makeClient(); unrelated(); };';
   const registry = [{ module: "@acme/db", imports: ["PrismaClient", "createClient"], category: "storage" as const }];
-  const found = edgesOf(analyze("a.ts", source, registry));
+  const found = edgesOf("a.ts", analyze("a.ts", source, registry));
   expect(found.map((edge) => edge.category)).toEqual(["storage", "storage", "unknown"]);
 });
 
@@ -164,7 +165,7 @@ test("recognizes AWS SDK client package subpaths", () => {
 });
 
 const concrete = (source: string) =>
-  findEdges("a.ts", source).filter((e) => e.category !== "unknown").map((e) => [e.primitive, e.category]);
+  findEdges("a.ts", source).filter((e) => e.category !== "unknown").map((e) => [toFinding(e, "a.ts").primitive, e.category]);
 
 test.each([
   ["a dynamic import", "async () => { const fs = await import('node:fs/promises'); await fs.rm('x') }", "fs.rm", "fs"],

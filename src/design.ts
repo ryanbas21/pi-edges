@@ -1,11 +1,11 @@
 // Pure functional core: turns detected edges into design guidance.
 // No I/O — both find_edges and the mutation-enforcement hooks consume this.
-import type { Category, Edge } from "./core.js";
+import type { Category, Finding } from "./edge.js";
 
 /** A file's edges with paths already made relative to the project root. */
 export interface FileEdges {
   readonly file: string;
-  readonly edges: ReadonlyArray<Edge>;
+  readonly edges: ReadonlyArray<Finding>;
 }
 
 /** Cover pathological counts without hiding what was counted. */
@@ -33,7 +33,7 @@ const catLabel: Record<Category, string> = {
   unknown: "unknown",
 };
 
-const labelOf = (edges: ReadonlyArray<Edge>): string =>
+const labelOf = (edges: ReadonlyArray<Finding>): string =>
   [...new Set(edges.map((e) => catLabel[e.category]))].join("/");
 
 interface Classified {
@@ -60,7 +60,7 @@ const classify = (files: ReadonlyArray<FileEdges>): Classified => {
   for (const { file, edges: all } of files) {
     if (all.length === 0) empty.push(file);
     else if (all.every((e) => e.category === "unknown")) undetermined.push(file);
-    const byFn = new Map<string, Edge[]>();
+    const byFn = new Map<string, Finding[]>();
     for (const e of all) {
       const group = byFn.get(e.fn) ?? [];
       group.push(e);
@@ -144,7 +144,7 @@ export const designNotesFor = (files: ReadonlyArray<FileEdges>): string => {
  */
 export const designNotes = (
   paths: ReadonlyArray<string>,
-  lookup: (file: string) => ReadonlyArray<Edge> | undefined,
+  lookup: (file: string) => ReadonlyArray<Finding> | undefined,
 ): string => {
   const files: FileEdges[] = [];
   const missing: string[] = [];

@@ -1,6 +1,7 @@
 import { Console, Effect, Path } from "effect";
 import { Argument, Command } from "effect/cli";
 import { report } from "./core.js";
+import { toFinding } from "./edge.js";
 import { toMermaid } from "./diagram.js";
 import { formatBoundaryViolations } from "./policy.js";
 import { EdgeProject } from "./service.js";
@@ -25,7 +26,7 @@ const analyze = Command.make(
         const edges = graph.get(file);
         const relative = path.relative(cwd, file);
         if (!edges) return `${relative}: not found in the project index`;
-        return edges.length > 0 ? report(relative, edges) : `${relative}: no effects found`;
+        return edges.length > 0 ? report(relative, edges.map((e) => toFinding(e, file, (f) => path.relative(cwd, f)))) : `${relative}: no effects found`;
       });
       yield* Console.log(lines.join("\n"));
     }),

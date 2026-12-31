@@ -2,6 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { expect, test } from "vitest";
 import { findEdges } from "../src/core.js";
+import { toFinding } from "../src/edge.js";
 import extension from "../src/index.js";
 import { designNotes, designNotesFor } from "../src/design.js";
 
@@ -67,7 +68,7 @@ test("design notes combine core candidates and edges across files and ignore unr
   expect(notes.indexOf("Pure/core candidates")).toBeLessThan(notes.indexOf("Existing effect edges"));
 });
 
-const notesFor = (source: string) => designNotes(["a.ts"], () => findEdges("a.ts", source));
+const notesFor = (source: string) => designNotes(["a.ts"], () => findEdges("a.ts", source).map((e) => toFinding(e, "a.ts")));
 
 test("`new Date()` is reported as a direct effect, not an empty one", () => {
   const notes = notesFor("export const now = () => new Date()");

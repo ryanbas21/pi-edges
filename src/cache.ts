@@ -3,25 +3,19 @@ import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, Category, Confidence } from "./core.js";
+import { analyze } from "./core.js";
+import { Category, EffectCategory } from "./edge.js";
 import { readProjectConfig } from "./config.js";
 import { attempt } from "./errors.js";
-
-const Registry = Schema.fromJsonString(Schema.Struct({
-  effects: Schema.Array(Schema.Struct({
-    module: Schema.String,
-    imports: Schema.optionalKey(Schema.Array(Schema.String)),
-    category: Schema.Literals(Category),
-  })),
-}));
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
     key: Schema.String,
     facts: Schema.Struct({
-      edges: Schema.Array(
-        Schema.Struct({ fn: Schema.String, primitive: Schema.String, category: Schema.Literals(Category), confidence: Schema.Literals(Confidence), line: Schema.Number }),
-      ),
+      edges: Schema.Array(Schema.Union([
+        Schema.Struct({ _tag: Schema.Literal("Direct"), fn: Schema.String, primitive: Schema.String, category: Schema.Literals(EffectCategory), confidence: Schema.Literal("high"), line: Schema.Number }),
+        Schema.Struct({ _tag: Schema.Literal("Unresolved"), fn: Schema.String, callee: Schema.String, category: Schema.Literal("unknown"), confidence: Schema.Literal("low"), line: Schema.Number }),
+      ])),
       calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
       pending: Schema.Array(
         Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean) }),
@@ -43,7 +37,7 @@ const sha256 = Effect.fn("sha256")(function*(text: string) {
 const analyzerVersion = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const sources = yield* Effect.forEach(["bindings", "core", "effect-library", "graph", "pure", "modules", "cache", "config"], (name) =>
+  const sources = yield* Effect.forEach(["bindings", "edge", "core", "effect-library", "graph", "pure", "modules", "cache", "config"], (name) =>
     Effect.gen(function*() {
       // Development loads the .ts sources; npm packages load the compiled .js
       // files. Resolve whichever representation sits beside this module.
@@ -87,7 +81,7 @@ export const makeCache = Effect.gen(function*() {
       Effect.flatMap((stored) =>
         stored === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored),
       ),
-      Effect.tapError((error) => Effect.logWarning(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`)),
+      Effect.tapError((error) => Effect.logDebug(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`)),
       Effect.option,
     );
     if (Option.isSome(stored) && stored.value !== null && stored.value.key === key) {
