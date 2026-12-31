@@ -58,7 +58,7 @@
 
               ( time pnpm run build ) >"$build_log" 2>&1 &
               build_pid=$!
-              ( time pnpm exec vitest run --exclude test/cli.test.ts --maxWorkers=4 --minWorkers=1 ) >"$unit_log" 2>&1 &
+              ( time pnpm exec vitest run --exclude test/cli.test.ts --maxWorkers=4 ) >"$unit_log" 2>&1 &
               unit_pid=$!
 
               set +e
