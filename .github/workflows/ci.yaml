@@ -8,7 +8,7 @@ on:
 # Keep only the newest CI run for a PR (or branch) active.
 # This prevents stale Nix builds from consuming runners after new commits arrive.
 concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
