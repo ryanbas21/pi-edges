@@ -26,6 +26,13 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
           extra_nix_config: |
             experimental-features = nix-command flakes
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-all-matches: |
+            nix-${{ runner.os }}-
+          gc-max-store-size-linux: 4G
       - name: Install dependencies in the Nix environment
         run: nix develop --command corepack pnpm install --frozen-lockfile
       - name: Typecheck
