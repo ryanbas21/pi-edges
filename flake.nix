@@ -46,10 +46,10 @@
             };
 
             # Build output is required by test/cli.test.ts, so only the
-            # source-level suite can overlap compilation. The CLI tests run
-            # immediately after the build. The old standalone typecheck was
-            # redundant: pnpmBuildHook's build script is tsc and typechecks
-            # the same project already.
+            # source-level suite can overlap compilation. The standalone
+            # typecheck is redundant: tsc build typechecks this project.
+            # Limit Vitest workers during the overlap to avoid starving
+            # time-sensitive integration tests while tsc is compiling.
             buildPhase = ''
               runHook preBuild
 
@@ -58,7 +58,7 @@
 
               ( time pnpm run build ) >"$build_log" 2>&1 &
               build_pid=$!
-              ( time pnpm exec vitest run --exclude test/cli.test.ts ) >"$unit_log" 2>&1 &
+              ( time pnpm exec vitest run --exclude test/cli.test.ts --maxWorkers=4 --minWorkers=1 ) >"$unit_log" 2>&1 &
               unit_pid=$!
 
               set +e
