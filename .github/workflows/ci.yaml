@@ -5,8 +5,7 @@ on:
     branches: [main]
   pull_request:
 
-# Keep only the newest CI run for a PR (or branch) active.
-# This prevents stale Nix builds from consuming runners after new commits arrive.
+# Keep only the newest CI run for a PR (or branch).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -20,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Test the proposed change, not the base branch default checkout.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Nix
         uses: cachix/install-nix-action@v31
@@ -34,9 +32,36 @@ jobs:
           primary-key: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
-          gc-max-store-size-linux: 4G
-      - name: Build and test the Nix package
-        run: nix build .#default --print-build-logs
+          gc-max-store-size-linux: 8G
+      - name: Build checks and package concurrently
+        shell: bash
+        run: |
+          set -euo pipefail
+          logs_dir="$(mktemp -d)"
+          trap 'rm -rf "$logs_dir"' EXIT
+
+          nix build .#checks --out-link result-checks --print-build-logs >"$logs_dir/checks.log" 2>&1 &
+          checks_pid=$!
+          nix build .#default --out-link result --print-build-logs >"$logs_dir/package.log" 2>&1 &
+          package_pid=$!
+
+          set +e
+          wait "$checks_pid"
+          checks_status=$?
+          wait "$package_pid"
+          package_status=$?
+          set -e
+
+          echo "===== Checks derivation ====="
+          cat "$logs_dir/checks.log"
+          echo "===== Package derivation ====="
+          cat "$logs_dir/package.log"
+
+          if [ "$checks_status" -ne 0 ] || [ "$package_status" -ne 0 ]; then
+            echo "Checks/package failed (checks=$checks_status, package=$package_status)"
+            exit 1
+          fi
+
       - name: Verify package and smoke-test installed outputs
         run: |
           nix develop --command bash -euo pipefail <<'SCRIPT'
@@ -117,8 +142,6 @@ jobs:
             names+=("$name")
           }
 
-          # These checks are independent; give each analyzer lane its own
-          # fixture so concurrent cache writes cannot interfere.
           run_lane package verify_package
           run_lane extension smoke_extension
           run_lane cli smoke_cli
@@ -136,10 +159,6 @@ jobs:
           exit "$result"
           SCRIPT
 
-  # Non-blocking release feedback. The status tool inspects the PR diff to
-  # compute which releases merging this would produce; the comment tool writes
-  # it as one maintained comment. Fork PRs cannot be commented on with this
-  # token and are therefore skipped (never blocked).
   changeset-status:
     name: Comment on release status
     if: >-
