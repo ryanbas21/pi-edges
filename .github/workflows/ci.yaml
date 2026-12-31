@@ -13,8 +13,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  NIX_CACHE_KEY: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
-  test:
+  compile:
+    name: Compile shared TypeScript output
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,39 +33,60 @@ jobs:
       - name: Restore and save the Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
+          primary-key: ${{ env.NIX_CACHE_KEY }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
           gc-max-store-size-linux: 8G
-      - name: Build checks and package concurrently
-        shell: bash
-        run: |
-          set -euo pipefail
-          logs_dir="$(mktemp -d)"
-          trap 'rm -rf "$logs_dir"' EXIT
+      - name: Build shared compiled output
+        run: nix build .#compiled --print-build-logs
 
-          nix build .#checks --out-link result-checks --print-build-logs >"$logs_dir/checks.log" 2>&1 &
-          checks_pid=$!
-          nix build .#default --out-link result --print-build-logs >"$logs_dir/package.log" 2>&1 &
-          package_pid=$!
+  checks:
+    name: TypeScript tests
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Restore the compiled Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: ${{ env.NIX_CACHE_KEY }}
+          restore-prefixes-all-matches: |
+            nix-${{ runner.os }}-
+          gc-max-store-size-linux: 8G
+      - name: Run tests against shared compiled output
+        run: nix build .#checks --print-build-logs
 
-          set +e
-          wait "$checks_pid"
-          checks_status=$?
-          wait "$package_pid"
-          package_status=$?
-          set -e
-
-          echo "===== Checks derivation ====="
-          cat "$logs_dir/checks.log"
-          echo "===== Package derivation ====="
-          cat "$logs_dir/package.log"
-
-          if [ "$checks_status" -ne 0 ] || [ "$package_status" -ne 0 ]; then
-            echo "Checks/package failed (checks=$checks_status, package=$package_status)"
-            exit 1
-          fi
-
+  package:
+    name: Package and installed-artifact smoke tests
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Restore the compiled Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: ${{ env.NIX_CACHE_KEY }}
+          restore-prefixes-all-matches: |
+            nix-${{ runner.os }}-
+          gc-max-store-size-linux: 8G
+      - name: Build distributable package
+        run: nix build .#default --print-build-logs
       - name: Verify package and smoke-test installed outputs
         run: |
           nix develop --command bash -euo pipefail <<'SCRIPT'
