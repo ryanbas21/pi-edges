@@ -32,6 +32,7 @@
 
             nativeBuildInputs = [
               pkgs.nodejs_24
+              pkgs.git
               pnpm
               pkgs.pnpmConfigHook
               pkgs.pnpmBuildHook
@@ -42,7 +43,6 @@
               inherit (finalAttrs) pname version src;
               inherit pnpm;
               fetcherVersion = 5;
-              # Replace with the hash reported by the first Nix build.
               hash = "sha256-JFTmoQlL84FehadRHK+DpqAGY/28yIpOVolZxF6LSyw=";
             };
 
@@ -81,6 +81,7 @@
             nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
               pkgs.nodejs_24
               pkgs.pnpm_12
+              pkgs.git
             ];
             shellHook = (old.shellHook or "") + ''
               # Project bootstrap is useful interactively, but CI should stay
