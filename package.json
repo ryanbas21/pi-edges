@@ -58,5 +58,6 @@
   },
   "bin": {
     "pi-edges": "./dist/src/cli-main.js"
-  }
+  },
+  "packageManager": "pnpm@12.0.0"
 }
