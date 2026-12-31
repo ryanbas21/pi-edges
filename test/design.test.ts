@@ -109,10 +109,10 @@ test("planning tools come first, with when/why descriptions and find_edges guide
   expect(guidelines).toContain("check_boundaries");
   expect(guidelines).toContain("trace_effect");
   expect(guidelines).toContain("export_graph");
-  expect(tools.find_edges.description).toContain("Call before editing");
-  expect(tools.find_edges.description).toContain("effect-free");
+  expect(tools.find_edges.description).toContain("Use before designing");
+  expect(tools.find_edges.description).toContain("direct and inherited effects");
   expect(tools.trace_effect.description).toContain("find_edges");
-  expect(tools.impact_analysis.description).toContain("before editing");
+  expect(tools.impact_analysis.description).toContain("Before changing a shared function");
   expect(tools.check_boundaries.description).toContain("after edits");
   expect(tools.export_graph.description).toContain("only when a diagram is requested");
 });
@@ -160,7 +160,7 @@ test("the system prompt is never rewritten per turn", async () => {
 test("model guidance prefers narrow file/function scopes over repository-wide output", () => {
   const { tools } = recordExtension();
   const guidelines = tools.find_edges.promptGuidelines.join("\n");
-  expect(tools.find_edges.description).toContain("only the TS/JS files");
+  expect(tools.find_edges.description).toContain("likely target files");
   expect(tools.find_edges.description).toContain("Do not pass");
   expect(guidelines).toContain("only the files you expect to edit");
   expect(guidelines).toContain("whole repository");
