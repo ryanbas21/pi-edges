@@ -1,8 +1,6 @@
 ---
 name: CI
 on:
-  push:
-    branches: [main]
   pull_request:
 
 # Keep only the newest CI run for a PR (or branch).
