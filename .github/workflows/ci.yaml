@@ -31,7 +31,7 @@ jobs:
       - name: Restore and save the Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'pnpm-lock.yaml', 'package.json') }}
+          primary-key: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
           gc-max-store-size-linux: 4G
