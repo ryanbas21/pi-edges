@@ -2,6 +2,7 @@
 import { Context, Effect, Layer, Path } from "effect";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { makeCache } from "./cache.js";
+import { attempt } from "./errors.js";
 import { readProjectConfig } from "./config.js";
 import { linkDetailed } from "./link.js";
 import { applySuppressions, checkBoundaries } from "./policy.js";
@@ -11,9 +12,9 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
   make: Effect.gen(function*() {
     const cache = yield* makeCache;
     const factsIn = (cwd: string, file: string) =>
-      cache(cwd, file).pipe(Effect.tapError((error) => Effect.sync(() =>
-        console.error(`[pi-edges] analyze ${file} failed: ${error instanceof Error ? error.message : String(error)}`),
-      )));
+      cache(cwd, file).pipe(Effect.tapError((error) =>
+        Effect.logWarning(`[pi-edges] skipping ${file}: ${error.message}`),
+      ));
 
     /** Index every source file under `cwd`. */
     const index = (cwd: string) => loadProject(cwd, factsIn);
@@ -25,7 +26,8 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
     /** Join a snapshot's per-file facts into effect edges and resolved calls. */
     const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot) {
       const path = yield* Path.Path;
-      return linkDetailed(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages);
+      return yield* attempt("linking the project", () =>
+        linkDetailed(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages));
     });
 
     const violationsIn = Effect.fn("EdgeProject.violationsIn")(function*(cwd: string, snapshot: Snapshot) {

@@ -1,7 +1,7 @@
 // Imperative shell: talks to pi. File and path access go through Effect services.
 import { NodeServices, NodeCrypto } from "@effect/platform-node";
-import { Effect, Layer, ManagedRuntime, Path, Schema } from "effect";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Cause, Effect, Exit, Layer, ManagedRuntime, Path, Schema, Semaphore } from "effect";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Category, newEdges, report } from "./core.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
@@ -10,6 +10,8 @@ import { formatBoundaryViolations } from "./policy.js";
 import type { Snapshot } from "./project.js";
 import { designNotes, mutationAdvice } from "./design.js";
 import { EdgeProject } from "./service.js";
+import { attempt } from "./errors.js";
+import { loggerLayer } from "./logger.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -49,23 +51,71 @@ const changedSourcePaths = (tool: string, input: unknown): string[] | undefined 
   return typeof value.path === "string" ? [value.path] : undefined;
 };
 
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const reason = (cause: Cause.Cause<unknown>) => {
+  const error = Cause.squash(cause);
+  return error instanceof Error ? error.message : String(error);
+};
+
+const ACTIONS = [
+  ["overview", "Counts of files and effects by category"],
+  ["report", "Overview plus every file with effects"],
+  ["file", "Effects in one file: /edges file <path>"],
+  ["check", "Boundary rule violations"],
+  ["refresh", "Re-index the project"],
+  ["baseline", "Accept current violations as known"],
+] as const;
+
+const USAGE = ["Usage: /edges <action>", ...ACTIONS.map(([name, help]) => `  ${name.padEnd(9)} ${help}`)].join("\n");
 
 export default function(pi: ExtensionAPI) {
+  // pi owns the terminal, so warnings go through its UI and never to the console.
+  let show: (message: string) => void = () => {};
+  const shown = new Set<string>();
+  const attach = (ctx: ExtensionContext) => {
+    show = ctx.hasUI
+      ? (message) => ctx.ui.notify(message, "warning")
+      : (message) => { process.stderr.write(`${message}\n`); };
+  };
+  const warn = (message: string) => {
+    if (shown.has(message)) return; // one bad config must not warn once per file
+    shown.add(message);
+    try { show(message); } catch { /* a stale UI must not turn a warning into a crash */ }
+  };
   const runtime = ManagedRuntime.make(
-    EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))),
+    EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(
+      NodeServices.layer,
+      NodeCrypto.layerDigest,
+      loggerLayer(warn),
+    ))),
   );
+  type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
+
+  /** Hooks only advise: any failure is reported and pi carries on. */
+  const advisory = <A, E>(operation: string, program: Effect.Effect<A, E, Services>): Promise<A | undefined> =>
+    runtime.runPromiseExit(program.pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning(`[pi-edges] ${operation} failed: ${reason(cause)}`).pipe(Effect.as(undefined)),
+      ),
+    )).then((exit) => Exit.isSuccess(exit) ? exit.value : undefined);
+
+  /** Tools return failures to the model as error results instead of rejecting. */
+  const tool = <A, E>(operation: string, program: Effect.Effect<A, E, Services>, signal: AbortSignal | undefined) =>
+    runtime.runPromiseExit(program, { signal }).then((exit) =>
+      Exit.isSuccess(exit) ? exit.value : {
+        content: [{ type: "text" as const, text: `pi-edges ${operation} failed: ${reason(exit.cause)}` }],
+        details: {} as any,
+        isError: true,
+      },
+    );
 
   // Reuse the latest indexed project as the next pre-mutation baseline. The
   // expensive full scan happens after a mutation, not both before and after it.
   const baselines = new Map<string, Snapshot>();
   let currentSnapshot: Snapshot | undefined;
-  // Tool results can arrive concurrently. Serialize graph refreshes so parallel
-  // edits produce one ordered sequence of deltas instead of duplicate warnings.
-  let resultQueue: Promise<void> = Promise.resolve();
+  // Indexing is serialized: parallel tool calls and results see one ordered
+  // sequence of snapshots, so nothing is warned about twice.
+  const lock = Semaphore.makeUnsafe(1);
 
-  const logFailure = (operation: string, error: unknown) =>
-    Effect.sync(() => console.error(`[pi-edges] ${operation} failed: ${errorMessage(error)}`));
   /** Index the project now and remember the result. */
   const reindex = (cwd: string) =>
     EdgeProject.use((project) => project.index(cwd)).pipe(
@@ -83,36 +133,38 @@ export default function(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     baselines.clear();
     currentSnapshot = undefined;
-    return runtime.dispose();
+    show = () => {};
+    return Effect.runPromiseExit(runtime.disposeEffect).then(() => undefined);
   });
 
   pi.on("session_start", (_event, ctx) => {
+    attach(ctx);
+    shown.clear();
     baselines.clear();
     currentSnapshot = undefined;
-    runtime.runFork(reindex(ctx.cwd).pipe(
-      Effect.tapError((error) => logFailure("initial project index", error)),
-      Effect.ignore,
-    ));
+    // Not awaited, so session start is not blocked on indexing.
+    void advisory("initial project index", lock.withPermit(reindex(ctx.cwd)));
   });
 
-  pi.on("tool_call", (event, ctx) =>
-    runtime.runPromise(
-      Effect.gen(function*() {
+  pi.on("tool_call", (event, ctx) => {
+    attach(ctx);
+    return advisory(
+      `pre-mutation snapshot for ${event.toolName}`,
+      lock.withPermit(Effect.gen(function*() {
         if (!mayMutate(event.toolName, event.input)) return;
         // Not `cached`: a pre-mutation read must not overwrite a newer snapshot.
         const snapshot = currentSnapshot ?? (yield* (yield* EdgeProject).index(ctx.cwd));
         baselines.set(event.toolCallId, snapshot);
-      }).pipe(
-        Effect.tapError((error) => logFailure(`pre-mutation snapshot for ${event.toolName}`, error)),
-        Effect.orElseSucceed(() => undefined),
-      ),
-    ),
-  );
+      })),
+    );
+  });
 
   pi.on("tool_result", (event, ctx) => {
-    if (!mayMutate(event.toolName, event.input)) return;
-    const work = resultQueue.then(() => runtime.runPromise(
-      Effect.gen(function*() {
+    attach(ctx);
+    return advisory(
+      `post-mutation analysis for ${event.toolName}`,
+      lock.withPermit(Effect.gen(function*() {
+        if (!mayMutate(event.toolName, event.input)) return;
         const before = baselines.get(event.toolCallId);
         baselines.delete(event.toolCallId);
         if (!before) return;
@@ -154,13 +206,8 @@ export default function(pi: ExtensionAPI) {
           mutationAdvice(tainted),
         ].join("\n");
         return { content: [...event.content, { type: "text" as const, text }] };
-      }).pipe(
-        Effect.tapError((error) => logFailure(`post-mutation analysis for ${event.toolName}`, error)),
-        Effect.orElseSucceed(() => undefined),
-      ),
-    ));
-    resultQueue = work.then(() => undefined, () => undefined);
-    return work;
+      })),
+    );
   });
 
   // tool_result is not guaranteed for blocked/pre-aborted calls. This event
@@ -170,16 +217,17 @@ export default function(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("edges", {
-    description: "Inspect the project's side-effect map. Usage: /edges [overview|report|refresh|check|baseline|file <path>|clear]",
+    description: "Inspect the side-effect map: overview, report, file <path>, check, refresh, baseline, help",
+    getArgumentCompletions: (prefix: string) => {
+      const found = ACTIONS.filter(([name]) => name.startsWith(prefix));
+      return found.length ? found.map(([name, description]) => ({ value: name, label: name, description })) : null;
+    },
     handler: async (args, ctx) => {
+      attach(ctx);
       const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
-      if (action === "clear") {
-        if (ctx.hasUI) ctx.ui.setWidget("pi-edges", undefined);
-        else console.log("No pi-edges widget is active.");
-        return;
-      }
-      const output = await runtime.runPromise(
+      const exit = await runtime.runPromiseExit(
         Effect.gen(function*() {
+          if (!ACTIONS.some(([name]) => name === action)) return USAGE;
           const path = yield* Path.Path;
           const project = yield* EdgeProject;
           if (action === "baseline") {
@@ -209,10 +257,6 @@ export default function(pi: ExtensionAPI) {
             return edges.length ? report(path.relative(ctx.cwd, absolute), edges) : `${file}: no effects found`;
           }
 
-          if (action !== "overview" && action !== "report") {
-            return "Usage: /edges [overview|report|refresh|check|baseline|file <path>|clear]";
-          }
-
           const files = [...graph.entries()].flatMap(([file, edges]) =>
             edges.length ? [{ file: path.relative(ctx.cwd, file), edges }] : [],
           );
@@ -240,11 +284,12 @@ export default function(pi: ExtensionAPI) {
             if (files.length > 80) lines.push(`  ... and ${files.length - 80} more files`);
           }
           return lines.join("\n");
-        }).pipe(Effect.tapError((error) => logFailure("/edges command", error))),
-      ).catch((error) => `pi-edges command failed: ${errorMessage(error)}`);
-      if (ctx.hasUI) {
-        ctx.ui.setWidget("pi-edges", output.split("\n"), { placement: "aboveEditor" });
-      } else console.log(output);
+        }),
+      );
+      const output = Exit.isSuccess(exit) ? exit.value : `pi-edges /edges ${action} failed: ${reason(exit.cause)}`;
+      // A notification, not a widget: pi truncates widgets after 10 lines.
+      if (ctx.hasUI) ctx.ui.notify(output, Exit.isSuccess(exit) ? "info" : "error");
+      else process.stdout.write(`${output}\n`);
     },
   });
 
@@ -289,10 +334,9 @@ export default function(pi: ExtensionAPI) {
         const text = `${lines.join("\n")}\n\n${notes}`;
 
         return { content: [{ type: "text" as const, text }], details: {} };
-      }).pipe(
-        Effect.tapError((error) => logFailure("find_edges", error)),
-      );
-      return runtime.runPromise(program, { signal });
+      });
+      attach(ctx);
+      return tool("find_edges", program, signal);
     },
   });
 
@@ -308,7 +352,7 @@ export default function(pi: ExtensionAPI) {
         const project = yield* EdgeProject;
         const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd));
         const absolute = path.resolve(ctx.cwd, file);
-        const traces = traceEffects(graph, absolute, fn, category);
+        const traces = yield* attempt("tracing effects", () => traceEffects(graph, absolute, fn, category));
         if (!traces.length) {
           return {
             content: [{ type: "text" as const, text: `${file}#${fn}: no detected effect trace` }],
@@ -329,8 +373,9 @@ export default function(pi: ExtensionAPI) {
           content: [{ type: "text" as const, text }],
           details: { traces },
         };
-      }).pipe(Effect.tapError((error) => logFailure("trace_effect", error)));
-      return runtime.runPromise(program, { signal });
+      });
+      attach(ctx);
+      return tool("trace_effect", program, signal);
     },
   });
 
@@ -346,7 +391,7 @@ export default function(pi: ExtensionAPI) {
         const path = yield* Path.Path;
         const project = yield* EdgeProject;
         const linked = yield* project.link(yield* forTool(ctx.cwd));
-        const result = impactAnalysis(linked, path.resolve(ctx.cwd, file), fn);
+        const result = yield* attempt("finding callers", () => impactAnalysis(linked, path.resolve(ctx.cwd, file), fn));
         const target = `${path.relative(ctx.cwd, result.target.file)}#${result.target.fn}`;
         const effects = result.effects.length
           ? result.effects.map((edge) => `  ${edge.primitive} [${edge.category}/${edge.confidence}] line ${edge.line}`)
@@ -368,8 +413,9 @@ export default function(pi: ExtensionAPI) {
           content: [{ type: "text" as const, text }],
           details: result,
         };
-      }).pipe(Effect.tapError((error) => logFailure("impact_analysis", error)));
-      return runtime.runPromise(program, { signal });
+      });
+      attach(ctx);
+      return tool("impact_analysis", program, signal);
     },
   });
 
@@ -411,8 +457,9 @@ export default function(pi: ExtensionAPI) {
             suppressed: comparison.suppressed,
           },
         };
-      }).pipe(Effect.tapError((error) => logFailure("check_boundaries", error)));
-      return runtime.runPromise(program, { signal });
+      });
+      attach(ctx);
+      return tool("check_boundaries", program, signal);
     },
   });
 
@@ -431,13 +478,14 @@ export default function(pi: ExtensionAPI) {
         const project = yield* EdgeProject;
         const snapshot = yield* forTool(ctx.cwd);
         const linked = yield* project.link(snapshot);
-        const mermaid = toMermaid(linked, ctx.cwd);
+        const mermaid = yield* attempt("drawing the graph", () => toMermaid(linked, ctx.cwd));
         return {
           content: [{ type: "text" as const, text: mermaid }],
           details: { format: "mermaid", sourceFiles: snapshot.files.size },
         };
-      }).pipe(Effect.tapError((error) => logFailure("export_graph", error)));
-      return runtime.runPromise(program, { signal });
+      });
+      attach(ctx);
+      return tool("export_graph", program, signal);
     },
   });
 }

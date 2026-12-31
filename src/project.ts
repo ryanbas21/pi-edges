@@ -1,5 +1,5 @@
 // Shell: find the source files under a directory and load their facts.
-import { Effect, FileSystem, Path, Schema, Stream } from "effect";
+import { Data, Effect, FileSystem, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Facts } from "./core.js";
 import type { Package } from "./workspace.js";
@@ -8,7 +8,8 @@ const SKIP = new Set(["node_modules", ".git", ".pi", "dist", "build", "coverage"
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
-    name: Schema.String,
+    // Private roots and `{"type":"module"}` markers have no name; that is valid.
+    name: Schema.optionalKey(Schema.String),
     exports: Schema.optionalKey(Schema.Unknown),
     source: Schema.optionalKey(Schema.String),
     types: Schema.optionalKey(Schema.String),
@@ -23,12 +24,14 @@ const readPackage = (manifest: string) =>
   FileSystem.FileSystem.pipe(
     Effect.flatMap((fs) => fs.readFileString(manifest)),
     Effect.flatMap((json) => Schema.decodeUnknownEffect(Manifest)(json)),
-    Effect.map((found): Package[] => [{ ...found, manifest }]),
+    Effect.map(({ name, ...found }): Package[] => name ? [{ ...found, name, manifest }] : []),
     Effect.tapError((error) => Effect.logWarning(
       `[pi-edges] ignoring invalid package manifest ${manifest}: ${String(error)}`,
     )),
     Effect.orElseSucceed((): Package[] => []),
   );
+
+class NotAGitRepository extends Data.TaggedError("NotAGitRepository") {}
 
 const isManifest = (path: string) => /[\\/]package\.json$/.test(path);
 
@@ -63,7 +66,7 @@ const gitFiles = Effect.fn("gitFiles")(function*(cwd: string) {
     [handle.stdout.pipe(Stream.decodeText(), Stream.mkString), handle.exitCode],
     { concurrency: 2 },
   );
-  if (code !== 0) return yield* Effect.fail(new Error("not a git repository"));
+  if (code !== 0) return yield* new NotAGitRepository();
   return output
     .split("\0")
     .filter((file) => file && !file.split("/").some((part) => SKIP.has(part)))
@@ -77,7 +80,13 @@ const projectFiles = (cwd: string) => gitFiles(cwd).pipe(Effect.catch(() => sour
 // Unreadable files are left out, so calls into them stay unknown.
 export const loadProject = <E, R>(cwd: string, factsIn: (cwd: string, file: string) => Effect.Effect<Facts, E, R>) =>
   Effect.gen(function*() {
-    const found = yield* projectFiles(cwd);
+    const fs = yield* FileSystem.FileSystem;
+    // Git still lists tracked files that were deleted but not staged.
+    const found = yield* Effect.filter(
+      yield* projectFiles(cwd),
+      (file) => fs.exists(file).pipe(Effect.orElseSucceed(() => false)),
+      { concurrency: 16 },
+    );
     const packages = yield* Effect.forEach(found.filter(isManifest), readPackage, { concurrency: 16 });
     const loaded = yield* Effect.forEach(
       found.filter(isSource),

@@ -57,9 +57,7 @@ export const readProjectConfig = (cwd: string) =>
     const raw = (yield* fs.exists(configPath)) ? yield* fs.readFileString(configPath) : "";
     if (!raw) return { raw, effects: [], boundaries: [], suppressions: [] } satisfies ProjectConfig;
     const decoded = yield* Schema.decodeUnknownEffect(ConfigSchema)(raw).pipe(
-      Effect.tapError((error) => Effect.sync(() =>
-        console.warn(`[pi-edges] invalid project config ${configPath}; using built-in effects and no boundary rules: ${String(error)}`),
-      )),
+      Effect.tapError((error) => Effect.logWarning(`[pi-edges] invalid project config ${configPath}; using built-in effects and no boundary rules: ${String(error)}`)),
       Effect.orElseSucceed(() => ({ effects: undefined, boundaries: undefined, suppressions: undefined })),
     );
     return {

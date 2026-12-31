@@ -19,14 +19,10 @@ test("shell warns on a new effect and serves find_edges", async () => {
   expect(tool.parameters.properties.paths.type).toBe("array");
   const widgets: Array<ReadonlyArray<string> | undefined> = [];
   await commands.edges.handler("overview", { cwd, hasUI: true, ui: {
-    setWidget: (_key: string, lines: ReadonlyArray<string> | undefined) => widgets.push(lines),
+    notify: (message: string) => widgets.push(message.split("\n")),
   } });
   expect(widgets[0]?.join(" ")).toContain("pi-edges project overview");
   expect(widgets[0]?.join(" ")).toContain("Source files:");
-  await commands.edges.handler("clear", { cwd, hasUI: true, ui: {
-    setWidget: (_key: string, lines: ReadonlyArray<string> | undefined) => widgets.push(lines),
-  } });
-  expect(widgets[1]).toBeUndefined();
   await handlers.session_shutdown();
 });
 
@@ -100,7 +96,7 @@ test("edges command supports file lookup and refresh", async () => {
     yield* fs.writeFileString(`${cwd}/service.ts`, "export const load = () => fetch('/api');");
     const widgets: Array<ReadonlyArray<string> | undefined> = [];
     const ctx = { cwd, hasUI: true, ui: {
-      setWidget: (_key: string, lines: ReadonlyArray<string> | undefined) => widgets.push(lines),
+      notify: (message: string) => widgets.push(message.split("\n")),
       } };
     yield* Effect.promise(() => commands.edges.handler("file service.ts", ctx));
     expect(widgets[0]?.join(" ")).toContain("service.ts:1 load -> fetch [network/high]");

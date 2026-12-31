@@ -5,6 +5,7 @@ import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, Category, Confidence } from "./core.js";
 import { readProjectConfig } from "./config.js";
+import { attempt } from "./errors.js";
 
 const Registry = Schema.fromJsonString(Schema.Struct({
   effects: Schema.Array(Schema.Struct({
@@ -86,9 +87,7 @@ export const makeCache = Effect.gen(function*() {
       Effect.flatMap((stored) =>
         stored === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored),
       ),
-      Effect.tapError((error) => Effect.sync(() =>
-        console.warn(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`),
-      )),
+      Effect.tapError((error) => Effect.logWarning(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`)),
       Effect.option,
     );
     if (Option.isSome(stored) && stored.value !== null && stored.value.key === key) {
@@ -96,7 +95,8 @@ export const makeCache = Effect.gen(function*() {
       return stored.value.facts;
     }
 
-    const entry: typeof Entry.Type = { key, facts: analyze(absolute, source, registry) };
+    const facts = yield* attempt("analyzing source", () => analyze(absolute, source, registry));
+    const entry: typeof Entry.Type = { key, facts };
     MutableHashMap.set(memory, absolute, entry);
     yield* onDisk((store) =>
       store.set(".gitignore", "*\n").pipe(
@@ -104,9 +104,7 @@ export const makeCache = Effect.gen(function*() {
         Effect.flatMap((json) => store.set(id, json)),
       ),
     ).pipe(
-      Effect.tapError((error) => Effect.sync(() =>
-        console.warn(`[pi-edges] cache write failed for ${absolute}: ${String(error)}`),
-      )),
+      Effect.tapError((error) => Effect.logWarning(`[pi-edges] cache write failed for ${absolute}: ${String(error)}`)),
       Effect.ignore,
     );
     return entry.facts;
