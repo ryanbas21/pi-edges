@@ -266,14 +266,15 @@ export default function(pi: ExtensionAPI) {
     name: "find_edges",
     label: "Find edges",
     description:
-      "Design context. Call before editing only the TS/JS files you expect to touch: lists which functions are effectful and which stay effect-free, so you can see where effects already live and place new ones at existing edges. Reports effects per function, including those inherited through local calls, relative imports and workspace packages. [unknown] marks calls that could not be resolved — missing edges do not prove purity. Do not pass the whole repository, directory-wide globs, or an exploration-sized file list: start with your target files and related files that own the change, and expand only when a named seam requires it.",
+      "Design context for TS/JS changes that may add or move observable behavior. Use before designing API/database/filesystem access, persistence, authentication, caching, messaging, process work, timers, logging, clock/random access, external-state mutation, or refactors that change effect ownership. Pass only the likely target files and immediate collaborators. Lists functions with direct and inherited effects so you can place new behavior at an existing boundary. [unknown] marks unresolved calls; missing edges do not prove purity. Skip docs/questions and obviously isolated pure edits. Do not pass the whole repository or directory-wide globs.",
     promptSnippet: "Call before editing TS/JS to see which functions already perform effects and which stay effect-free, so new effects land at existing edges",
     promptGuidelines: [
-      "Before implementing a feature or refactor in TS/JS, call find_edges on only the files you expect to edit to learn where effects (network, storage, clock, random, DOM, logging) already live, and decide where new effects go before writing code.",
-      "Keep planning calls narrow and incremental, not repo-wide. Do not request a find_edges report for the whole repository or export_graph just to plan a change: large graphs bury the decision and consume context. If exploration is needed, find the target files first, then inspect those files.",
-      "Use trace_effect and impact_analysis for one function or one uncertain seam, not as bulk scanners for every function in the graph. A small focused trace answers the design question without constructing a repository-sized report.",
-      "Keep functions that find_edges reports as effect-free effect-free by passing values in (`now`, ids, responses) rather than calling out. Put new effects at the edge find_edges already shows.",
-      "After editing, call find_edges again on only the changed files and check_boundaries to confirm no effect leaked into pure modules. Use trace_effect to prove a suspected path.",
+      "Use find_edges before designing a TS/JS change when it may add, move, or depend on network/database/filesystem/storage/process access, timers, logging, clock/random access, external-state mutation, or a service/repository/controller/domain boundary.",
+      "Concrete triggers include adding an API or database call, persistence, authentication, caching, messaging, background work, telemetry, or moving/refactoring a shared function whose effect ownership or callers may change. Skip questions, reviews, docs-only edits, comments/formatting, and obviously isolated pure transformations.",
+      "Start with a cheap, targeted find_edges call on likely target files and immediate collaborators. Do not scan the repository to discover scope, pass directory-wide globs, or export_graph for routine planning; expand only when a named seam requires it.",
+      "Use trace_effect for one suspected function-to-effect path and impact_analysis for one function whose callers affect the design decision. Do not use either as a bulk scanner.",
+      "Use the result to decide which module owns the effect and what value/capability should cross the boundary. Keep core functions free of new effects by passing values in (now, ids, responses) rather than calling outward.",
+      "After editing, call find_edges on changed files and check_boundaries when project policies exist. Review newly detected effects and unresolved calls; missing edges do not prove purity.",
       "Use export_graph only when the user asks for a Mermaid diagram; it is not part of implementation.",
     ],
     parameters: Schema.toJsonSchemaDocument(Params).schema,
@@ -305,7 +306,7 @@ export default function(pi: ExtensionAPI) {
   pi.registerTool({
     name: "trace_effect",
     label: "Trace effect",
-    description: "Prove a suspected path for one function find_edges flagged: trace how that function reaches each detected side effect through local calls, relative imports, barrel exports and workspace packages. Use when a narrow file-scoped find_edges result is not enough to choose a seam; avoid repeated broad traces.",
+    description: "Trace one specific function-to-effect path after a targeted find_edges scan leaves an architectural question: show how a function reaches a detected side effect through local calls, relative imports, barrel exports and workspace packages. Useful when deciding whether a service/domain function can move or which layer should own an I/O operation. Do not use for broad exploration.",
     parameters: Schema.toJsonSchemaDocument(TraceParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
@@ -345,7 +346,7 @@ export default function(pi: ExtensionAPI) {
   pi.registerTool({
     name: "impact_analysis",
     label: "Impact analysis",
-    description: "Verify a design decision before editing one function: find direct and transitive callers of that function across the project (resolved relative imports, barrel exports and workspace packages), so you know how many call sites a purity refactor will touch. Also reports the effects currently associated with the target.",
+    description: "Before changing a shared function's dependencies, purity, or architectural location, find its direct and transitive callers across the project (resolved relative imports, barrel exports and workspace packages). Use after find_edges when caller impact changes the design decision; also reports effects associated with the target. Query one function, not the whole graph.",
     parameters: Schema.toJsonSchemaDocument(ImpactParams).schema,
     execute(_id, params, signal, _onUpdate, ctx) {
       const program = Effect.gen(function*() {
