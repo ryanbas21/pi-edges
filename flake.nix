@@ -173,6 +173,8 @@
 
             installPhase = ''
               runHook preInstall
+              # Re-link only production dependencies from the locked pnpm store.
+              pnpm install --prod --offline --frozen-lockfile
               packageDir="$out/lib/node_modules/pi-edges"
               mkdir -p "$packageDir" "$out/bin"
               cp package.json README.md "$packageDir/"
@@ -190,8 +192,94 @@
               platforms = lib.platforms.unix;
             };
           };
+          # Validate the exact distributable in a sandboxed, reproducible derivation.
+          smoke = pkgs.runCommand "pi-edges-installed-smoke" {
+            nativeBuildInputs = [ pkgs.nodejs_24 pkgs.git ];
+          } ''
+            set -euo pipefail
+            repo_dir="$PWD"
+            package_dir="${default}/lib/node_modules/pi-edges"
+            logs_dir="$(mktemp -d)"
+            trap 'rm -rf "$logs_dir"' EXIT
+
+            make_fixture() {
+              local fixture_dir
+              fixture_dir="$(mktemp -d)"
+              mkdir -p "$fixture_dir/src"
+              printf '%s\\n' '{"name":"pi-edges-smoke-fixture","private":true}' > "$fixture_dir/package.json"
+              cat > "$fixture_dir/src/index.ts" <<'TS'
+            export async function loadProfile(id: string) {
+              const response = await fetch("https://example.com/profiles/" + id);
+              return response.json();
+            }
+            TS
+              printf '%s' "$fixture_dir"
+            }
+
+            verify_package() {
+              cd "$package_dir"
+              npm pack --dry-run --json > "$logs_dir/package.json"
+              node -e "const p = JSON.parse(require('node:fs').readFileSync('$logs_dir/package.json', 'utf8'))[0]; if (!p.files.some((f) => f.path === 'dist/src/index.js')) process.exit(1)"
+            }
+
+            smoke_extension() {
+              local fixture_dir
+              fixture_dir="$(make_fixture)"
+              cd "$repo_dir"
+              PI_EDGES_SMOKE_FIXTURE="$fixture_dir" node --input-type=module <<'NODE'
+            import extension from "${default}/lib/node_modules/pi-edges/dist/src/index.js";
+            const handlers = {};
+            const registered = {};
+            extension({
+              on(name, handler) { handlers[name] = handler; },
+              registerTool(tool) { registered[tool.name] = tool; },
+              registerCommand() {},
+            });
+            const result = await registered.find_edges.execute(
+              "package-smoke", { paths: ["src/index.ts"] }, undefined, undefined,
+              { cwd: process.env.PI_EDGES_SMOKE_FIXTURE },
+            );
+            if (!result.content?.[0]?.text?.includes("src/index.ts")) {
+              throw new Error("Compiled extension did not analyze the smoke fixture");
+            }
+            await handlers.session_shutdown();
+            NODE
+              rm -rf "$fixture_dir"
+            }
+
+            smoke_cli() {
+              local fixture_dir
+              fixture_dir="$(make_fixture)"
+              cd "$fixture_dir"
+              "${default}/bin/pi-edges" --help
+              "${default}/bin/pi-edges" analyze src/index.ts
+              "${default}/bin/pi-edges" check
+              "${default}/bin/pi-edges" graph > "$logs_dir/pi-edges.mmd"
+              grep -q '^flowchart LR' "$logs_dir/pi-edges.mmd"
+              rm -rf "$fixture_dir"
+            }
+
+            pids=(); names=()
+            run_lane() {
+              local name="$1"; shift
+              ( "$@" ) >"$logs_dir/$name.log" 2>&1 &
+              pids+=("$!"); names+=("$name")
+            }
+            run_lane package verify_package
+            run_lane extension smoke_extension
+            run_lane cli smoke_cli
+            result=0
+            for i in "${!pids[@]}"; do
+              if wait "${pids[$i]}"; then echo "${names[$i]} verification passed";
+              else echo "${names[$i]} verification failed"; result=1; fi
+              cat "$logs_dir/${names[$i]}.log"
+            done
+            test "$result" -eq 0
+            mkdir -p "$out"
+            touch "$out/validated"
+          '';
         in {
-          inherit compiled default checks;
+          inherit compiled default checks smoke;
         }) base.rigs;
 
       devShells = nixpkgs.lib.mapAttrs (system: rigs:
