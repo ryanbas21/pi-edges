@@ -100,7 +100,11 @@ test("planning tools come first, with when/why descriptions and find_edges guide
   expect(Object.keys(tools)).toEqual(["find_edges", "trace_effect", "impact_analysis", "check_boundaries", "export_graph"]);
   expect(tools.find_edges.promptSnippet).toContain("before editing");
   const guidelines = tools.find_edges.promptGuidelines.join("\n");
-  expect(guidelines).toContain("Before implementing");
+  expect(guidelines).toContain("Before designing a TS/JS change");
+  expect(guidelines).toContain("Concrete triggers include");
+  expect(guidelines).toContain("Skip questions");
+  expect(guidelines).toContain("cheap, targeted find_edges");
+  expect(guidelines).toContain("After editing");
   expect(guidelines).toContain("find_edges");
   expect(guidelines).toContain("check_boundaries");
   expect(guidelines).toContain("trace_effect");
@@ -175,4 +179,7 @@ test("the bundled skill teaches narrow file and function scopes", async () => {
   expect(skill).toContain("one specific function");
   expect(skill).toContain("full graph");
   expect(skill).toContain("working hypothesis");
+  expect(skill).toContain("Quick trigger guide");
+  expect(skill).toContain("Adding an API, database, filesystem");
+  expect(skill).toContain("obviously isolated pure transformations");
 });
