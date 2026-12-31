@@ -54,7 +54,7 @@ jobs:
       - name: Restore the compiled Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: ${{ env.NIX_CACHE_KEY }}
+          primary-key: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
           gc-max-store-size-linux: 8G
@@ -78,7 +78,7 @@ jobs:
       - name: Restore the compiled Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: ${{ env.NIX_CACHE_KEY }}
+          primary-key: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
           gc-max-store-size-linux: 8G
