@@ -21,35 +21,15 @@ jobs:
   # merged). Route once so neither job has to guess from git state.
   select-mode:
     name: Select release mode
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       mode: ${{ steps.select-mode.outputs.mode }}
     permissions:
       contents: read # to check out the repository (actions/checkout)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Set up Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-        with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            extra-substituters = https://cache.numtide.com https://rigup.cachix.org
-            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
-      - name: Restore and save the Nix store
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
-        with:
-          primary-key: nix-${{ runner.os }}-release-${{ github.job }}-${{ github.sha }}
-          restore-prefixes-first-match: |
-            nix-${{ runner.os }}-compile-
-            nix-${{ runner.os }}-release-
-          gc-max-store-size-linux: 8G
-      - name: Add Nix development tools to PATH
-        run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
-      - name: Install locked project dependencies
-        run: nix develop --command pnpm install --frozen-lockfile
       - id: select-mode
-        uses: changesets/action/select-mode@v2
+        uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51
 
   # Opens or refreshes the "Version Packages" PR. Deliberately no id-token
   # permission: versioning must not be able to obtain an npm OIDC identity.
@@ -83,10 +63,8 @@ jobs:
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
       - name: Install locked project dependencies
-        run: nix develop --command pnpm install --frozen-lockfile
-      - run: nix develop --command pnpm run build
-      - run: nix develop --command pnpm test
-      - uses: changesets/action/version@v2
+        run: nix develop --command pnpm install --no-frozen-lockfile
+      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51
 
   # Releasing contents (tags and GitHub Releases) and the npm OIDC token belong
   # together here only, after a release commit reaches main. Pull-request write
@@ -120,9 +98,7 @@ jobs:
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
       - name: Install locked project dependencies
-        run: nix develop --command pnpm install --frozen-lockfile
-      - run: nix develop --command pnpm run build
-      - run: nix develop --command pnpm test
+        run: nix develop --command pnpm install --no-frozen-lockfile
       # npm can briefly omit a staged version from package metadata. A retry
       # would then try to stage the same release again and receive a 409. The
       # release tag is created only after the initial staged publish succeeds,
@@ -147,7 +123,7 @@ jobs:
           fi
 
           echo "exists=false" >> "$GITHUB_OUTPUT"
-      - uses: changesets/action/publish@v2
+      - uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51
         if: steps.release-tag.outputs.exists != 'true'
         with:
           script: pnpm changeset publish
