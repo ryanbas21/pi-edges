@@ -25,3 +25,14 @@ test("baseline identity ignores line shifts and separates new findings", () => {
   expect(comparison.baselineViolations).toHaveLength(1);
   expect(comparison.newViolations.map((item) => item.fn)).toEqual(["saveUser"]);
 });
+
+test("baseline identity is collision-free when fields contain separators", () => {
+  const first = { ...violation(1), rule: "a|b", file: "c" };
+  const second = { ...violation(2), rule: "a", file: "b|c" };
+  const baseline = createBaseline([first]);
+  const comparison = compareBaseline([first, second], baseline);
+
+  expect(baseline.entries).toHaveLength(1);
+  expect(comparison.baselineViolations).toHaveLength(1);
+  expect(comparison.newViolations).toHaveLength(1);
+});

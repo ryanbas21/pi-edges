@@ -62,7 +62,12 @@ export const traceEffects = (
   const traces = categories.flatMap((category) => visit(file, fn, category, new Set()));
   const unique = new Map<string, EffectTrace>();
   for (const trace of traces) {
-    const key = `${trace.category}|${trace.steps.map((step) => `${step.file}#${step.fn}:${step.line}`).join(">") }|${trace.effect.primitive}:${trace.effect.line}`;
+    const key = JSON.stringify([
+      trace.category,
+      trace.steps.map((step) => [step.file, step.fn, step.line]),
+      trace.effect.primitive,
+      trace.effect.line,
+    ]);
     unique.set(key, trace);
   }
   return [...unique.values()];
