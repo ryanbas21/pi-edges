@@ -20,13 +20,18 @@ jobs:
         with:
           # Test the proposed change, not the base branch default checkout.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: pnpm/setup@v1
+      - name: Set up Nix
+        uses: cachix/install-nix-action@v31
         with:
-          version: 12
-          runtime: node@24
-          cache: true
-      - run: pnpm run typecheck
-      - run: pnpm run build
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Install dependencies in the Nix environment
+        run: nix develop --command corepack pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: nix develop --command corepack pnpm run typecheck
+      - name: Build
+        run: nix develop --command corepack pnpm run build
       - name: Verify the Pi extension is included in the npm package
         run: |
           test -f dist/src/index.js
@@ -62,7 +67,7 @@ jobs:
           node dist/src/cli-main.js check
           node dist/src/cli-main.js graph > /tmp/pi-edges.mmd
           grep -q '^flowchart LR' /tmp/pi-edges.mmd
-      - run: pnpm test
+      - name: Test\n        run: nix develop --command corepack pnpm test
 
   # Non-blocking release feedback. The status tool inspects the PR diff to
   # compute which releases merging this would produce; the comment tool writes
