@@ -35,7 +35,6 @@
               pkgs.git
               pnpm
               pkgs.pnpmConfigHook
-              pkgs.pnpmBuildHook
               pkgs.makeWrapper
             ];
 
@@ -46,13 +45,46 @@
               hash = "sha256-JFTmoQlL84FehadRHK+DpqAGY/28yIpOVolZxF6LSyw=";
             };
 
-            doCheck = true;
-            checkPhase = ''
-              runHook preCheck
-              pnpm run typecheck
-              pnpm test
-              runHook postCheck
+            # Build output is required by test/cli.test.ts, so only the
+            # source-level suite can overlap compilation. The CLI tests run
+            # immediately after the build. The old standalone typecheck was
+            # redundant: pnpmBuildHook's build script is tsc and typechecks
+            # the same project already.
+            buildPhase = ''
+              runHook preBuild
+
+              build_log="$TMPDIR/pi-edges-build.log"
+              unit_log="$TMPDIR/pi-edges-unit-tests.log"
+
+              ( time pnpm run build ) >"$build_log" 2>&1 &
+              build_pid=$!
+              ( time pnpm exec vitest run --exclude test/cli.test.ts ) >"$unit_log" 2>&1 &
+              unit_pid=$!
+
+              set +e
+              wait "$build_pid"
+              build_status=$?
+              wait "$unit_pid"
+              unit_status=$?
+              set -e
+
+              echo "===== TypeScript build (parallel) ====="
+              cat "$build_log"
+              echo "===== Source-level tests (parallel) ====="
+              cat "$unit_log"
+
+              if [ "$build_status" -ne 0 ] || [ "$unit_status" -ne 0 ]; then
+                echo "Build or source-level tests failed (build=$build_status, tests=$unit_status)"
+                exit 1
+              fi
+
+              echo "===== CLI tests (require compiled dist) ====="
+              time pnpm exec vitest run test/cli.test.ts
+
+              runHook postBuild
             '';
+
+            doCheck = false;
 
             installPhase = ''
               runHook preInstall
