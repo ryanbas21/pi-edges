@@ -8,7 +8,7 @@ on:
 # Keep only the newest CI run for a PR (or branch) active.
 # This prevents stale Nix builds from consuming runners after new commits arrive.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -31,9 +31,7 @@ jobs:
       - name: Restore and save the Nix store
         uses: nix-community/cache-nix-action@v7
         with:
-          # Revision-specific keys let each source revision save newly built store paths.
-          # Restore prior caches too; Nix reuses only store paths with matching derivations.
-          primary-key: nix-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'pnpm-lock.yaml', 'package.json') }}
           restore-prefixes-all-matches: |
             nix-${{ runner.os }}-
           gc-max-store-size-linux: 4G
@@ -46,13 +44,13 @@ jobs:
             package_dir="$repo_dir/result/lib/node_modules/pi-edges"
             fixture_dir="$(mktemp -d)"
             export PI_EDGES_SMOKE_FIXTURE="$fixture_dir"
-            trap '"'"''"'"''"'"'rm -rf "$fixture_dir"'"'"''"'"''"'"' EXIT
+            trap '"'"'rm -rf "$fixture_dir"'"'"' EXIT
 
             mkdir -p "$fixture_dir/src"
-            cat > "$fixture_dir/package.json" <<'"'"''"'"''"'"'JSON'"'"''"'"''"'"'
+            cat > "$fixture_dir/package.json" <<'"'"'JSON'"'"'
             {"name":"pi-edges-smoke-fixture","private":true}
             JSON
-            cat > "$fixture_dir/src/index.ts" <<'"'"''"'"''"'"'TS'"'"''"'"''"'"'
+            cat > "$fixture_dir/src/index.ts" <<'"'"'TS'"'"'
             export async function loadProfile(id: string) {
               const response = await fetch("https://example.com/profiles/" + id);
               return response.json();
@@ -67,7 +65,7 @@ jobs:
 
             cd "$repo_dir"
             echo "::group::Smoke-test compiled Pi extension"
-            time node --input-type=module <<'"'"''"'"''"'"''"'"''"'"'NODE'"'"''"'"''"'"'
+            time node --input-type=module <<'"'"'"'"'NODE'"'"'
             import extension from "./result/lib/node_modules/pi-edges/dist/src/index.js";
             const handlers = {};
             const registered = {};
