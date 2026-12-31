@@ -200,6 +200,9 @@
             repo_dir="$PWD"
             package_dir="${default}/lib/node_modules/pi-edges"
             logs_dir="$(mktemp -d)"
+            export HOME="$TMPDIR/home"
+            export npm_config_cache="$TMPDIR/npm-cache"
+            mkdir -p "$HOME" "$npm_config_cache"
             trap 'rm -rf "$logs_dir"' EXIT
 
             make_fixture() {
