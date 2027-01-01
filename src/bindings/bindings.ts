@@ -165,6 +165,9 @@ export const boundValue = <A = EffectCategory>(
   from: ts.Node,
   source: Source<A>,
 ): A | undefined => {
+  // Some callers have no syntactic root (for example, a call on a call result).
+  // Empty text is not a binding identity and must not enter the branded parser.
+  if (name.length === 0) return undefined;
   const binding = resolveBinding(name, from);
   return binding._tag === "Initializer" ? source(binding.expression) : undefined;
 };
