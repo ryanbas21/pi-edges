@@ -87,3 +87,14 @@ Recommended follow-up:
 - Add schemas where data crosses a trust/persistence boundary or where syntax is projected into a durable semantic model.
 - A brand is not a refinement. A schema is only useful for PDV when its decoded output is the value downstream logic actually consumes.
 - Unsupported syntax must not silently become indistinguishable from an empty result. The module parser's current intentionally unsupported forms should be considered for an explicit diagnostic/result union in a follow-up.
+
+## Follow-up PR stack
+
+The findings above have been split into dependent review units:
+
+- [#94 Refine semantic identity schemas](https://github.com/ryanbas21/pi-edges/pull/94): non-empty refinements for branded identities.
+- [#95 Derive normalized config and baseline types from Schema](https://github.com/ryanbas21/pi-edges/pull/95): normalized config and baseline schemas.
+- [#96 Parse package exports from manifests with Schema](https://github.com/ryanbas21/pi-edges/pull/96): recursive package-export data replaces `unknown`.
+- [#97 Derive analyzer facts and cache entries from Schema](https://github.com/ryanbas21/pi-edges/pull/97): shared durable fact and edge schemas reused by the cache.
+
+These are intentionally stacked on #93 and each other. Keep them as drafts until the complete stack has green typecheck, tests, and install/smoke checks. The package export model currently parses the recursive JSON shape; a future refinement can distinguish subpath-map, condition-map, fallback-array, target, and blocked states if the resolver needs those distinctions as first-class semantics.
