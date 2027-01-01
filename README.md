@@ -146,7 +146,7 @@ const save = (id: string) => {
 
 Recognition of Effect-TS execution boundaries is syntactic: a `ManagedRuntime` is only recognized when it is created with `ManagedRuntime.make` in the same file, so an imported runtime may remain `unknown`. This integration does not change the general-purpose TypeScript/JavaScript scope of the detector.
 
-Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints.
+Effects are propagated through local function calls, including recursive call graphs, relative named imports, barrel re-exports and supported workspace package entrypoints. Project-local modules are analyzed through those calls; custom registry rules are for imported modules that the analyzer cannot otherwise recognize.
 
 
 ### Module loading and process/stream behavior
