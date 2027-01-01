@@ -1,7 +1,7 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
 import type { Facts } from "./core.js";
 import { functionId, type Edge, type FunctionId, unresolved } from "../effects/edge.js";
-import type { Export } from "../modules/modules.js";
+import { importedNameOf, type Export } from "../modules/modules.js";
 import { type Call, taint } from "../graph/graph.js";
 import { candidates, findPackage, type Package } from "../project/workspace.js";
 
@@ -56,7 +56,7 @@ const findExport = (
   if (selected?._tag === "LocalExport" || selected?._tag === "DefaultExport") return { _tag: "Resolved", file, fn: selected.fn };
   if (selected?._tag === "ReExport") {
     const target = resolve(file, selected.specifier);
-    return target ? findExport(project, resolve, target, selected.imported, nextSeen) : missingExport;
+    return target ? findExport(project, resolve, target, importedNameOf(selected.imported), nextSeen) : missingExport;
   }
 
   const starResults = exports.flatMap((entry: Export) => {
