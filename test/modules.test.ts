@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { Schema } from "effect";
 import ts from "typescript";
-import { namedExports, namedImports } from "../src/modules.js";
+import { ExportSchema, ImportSchema, namedExports, namedImports } from "../src/modules.js";
 
 const parse = (source: string) => ts.createSourceFile("fixture.ts", source, ts.ScriptTarget.Latest, true);
 
@@ -51,4 +52,29 @@ test("named default declarations and identifier assignments are represented as d
   expect(namedExports(parse("const save = () => fetch('/x'); export default save;"))).toEqual([
     { _tag: "DefaultExport", name: "default", fn: "save" },
   ]);
+});
+
+test("module facts are decoded by their schemas into branded domain values", () => {
+  const [entry] = namedImports(parse('import { readFileSync as read } from "node:fs";'));
+  expect(entry).toMatchObject({ _tag: "NamedImport", local: "read", imported: "readFileSync", specifier: "node:fs" });
+  expect(() => Schema.decodeUnknownSync(ImportSchema)({
+    _tag: "MadeUpImport",
+    local: "read",
+    specifier: "node:fs",
+  })).toThrow();
+  expect(() => Schema.decodeUnknownSync(ExportSchema)({
+    _tag: "LocalExport",
+    name: "save",
+    fn: 42,
+  })).toThrow();
+});
+
+test("default re-exports have an explicit imported-name variant", () => {
+  const file = parse('import save from "./save.js"; export { save };');
+  expect(namedExports(file)).toEqual([{
+    _tag: "ReExport",
+    name: "save",
+    imported: { _tag: "Default" },
+    specifier: "./save.js",
+  }]);
 });
