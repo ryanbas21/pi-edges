@@ -110,6 +110,12 @@ export const linkDetailed = (
   const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
   const calls: Call[] = [];
   const importResolutions: ImportResolution[] = [];
+  const knownFunctions = (file: string) => {
+    const names = new Set((project.get(file)?.calls ?? []).map((call) => call.to));
+    for (const edge of project.get(file)?.edges ?? []) names.add(edge.fn);
+    return names;
+  };
+
   for (const [file, facts] of project) {
     const own = result.get(file)!;
     own.push(...facts.edges);
@@ -129,7 +135,11 @@ export const linkDetailed = (
         : missingExport;
 
       if (resolution._tag === "Resolved" && imported) {
-        const to = id(resolution.file, resolution.fn);
+        const constructor = `${resolution.fn}.constructor`;
+        const fn = pending.construction && knownFunctions(resolution.file).has(constructor)
+          ? constructor
+          : resolution.fn;
+        const to = id(resolution.file, fn);
         calls.push({ from, to, line: pending.line });
         importResolutions.push({ _tag: "Resolved", from, local: pending.local, specifier, line: pending.line, target: to });
       } else {
