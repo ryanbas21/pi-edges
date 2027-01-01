@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Schema } from "effect";
 import { expect, test } from "vitest";
-import { configState, disableProjectConfig, readProjectConfig } from "../src/config.js";
+import { ProjectConfigSchema, configState, disableProjectConfig, readProjectConfig } from "../src/config.js";
 
 const scoped = <A, E>(program: Effect.Effect<A, E, FileSystem.FileSystem>) =>
   Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
@@ -44,4 +44,13 @@ test("invalid JSON and invalid rule shapes fail schema decoding instead of becom
     yield* fs.writeFileString(file, JSON.stringify({ boundaries: [{ name: "x", include: [42], forbid: [] }] }));
     expect((yield* Effect.exit(configState(cwd)))._tag).toBe("Failure");
   }));
+});
+
+test("normalized project config schema rejects unbranded empty effect identities", () => {
+  expect(() => Schema.decodeUnknownSync(ProjectConfigSchema)({
+    enabled: true,
+    effects: [{ module: "", imports: ["readFile"], category: "fs" }],
+    boundaries: [],
+    suppressions: [],
+  })).toThrow();
 });
