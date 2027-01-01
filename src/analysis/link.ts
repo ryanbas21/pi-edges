@@ -104,6 +104,8 @@ export const linkDetailed = (
   project: Project,
   join: Join,
   packages: ReadonlyArray<Package> = [],
+  registry: ReadonlyArray<EffectRule> = [],
+  relative: (file: string) => string = (file) => file,
 ): LinkedProject => {
   const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
   const id = (file: string, fn: string): FunctionId => functionId(file, fn);
