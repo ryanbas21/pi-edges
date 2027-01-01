@@ -1,4 +1,4 @@
-// Pure: where could a bare specifier like "@scope/pkg/sub" live in this repo?
+import { Predicate } from "effect";
 
 export interface Package {
   name: string;
@@ -11,21 +11,27 @@ export interface Package {
 }
 
 // Every file path mentioned by one `exports` entry, across all conditions.
-const strings = (entry: unknown): string[] =>
-  typeof entry === "string" ? [entry] : entry && typeof entry === "object" ? Object.values(entry).flatMap(strings) : [];
+const strings = (entry: unknown): string[] => {
+  if (Predicate.isString(entry)) return [entry];
+  return Predicate.isObjectOrArray(entry) ? Object.values(entry).flatMap(strings) : [];
+};
+
+// Targets of a wildcard key such as "./features/*", if `subpath` matches it.
+const expand = (key: string, entry: unknown, subpath: string): string[] => {
+  const [before, after] = key.split("*") as [string, string?];
+  if (after === undefined || !subpath.startsWith(before) || !subpath.endsWith(after)) return [];
+  const match = subpath.slice(before.length, subpath.length - after.length);
+  return strings(entry).map((target) => target.replaceAll("*", match));
+};
+
+// `exports` is either a map keyed by subpath, or shorthand for the "." entry.
+const isSubpathMap = (exports: unknown): exports is Record<string, unknown> =>
+  Predicate.isObjectOrArray(exports) && Object.keys(exports).some((key) => key.startsWith("."));
 
 const exported = (exports: unknown, subpath: string): string[] => {
-  if (!exports || typeof exports !== "object" || !Object.keys(exports).some((k) => k.startsWith("."))) {
-    return subpath === "." ? strings(exports) : [];
-  }
-  const map = exports as Record<string, unknown>;
-  if (subpath in map) return strings(map[subpath]);
-  return Object.entries(map).flatMap(([key, entry]) => {
-    const [before, after] = key.split("*") as [string, string?];
-    if (after === undefined || !subpath.startsWith(before) || !subpath.endsWith(after)) return [];
-    const match = subpath.slice(before.length, subpath.length - after.length);
-    return strings(entry).map((target) => target.replaceAll("*", match));
-  });
+  if (!isSubpathMap(exports)) return subpath === "." ? strings(exports) : [];
+  if (subpath in exports) return strings(exports[subpath]);
+  return Object.entries(exports).flatMap(([key, entry]) => expand(key, entry, subpath));
 };
 
 // A build output usually has its source under src/.
@@ -38,7 +44,7 @@ const sources = (target: string): string[] => {
 
 // Candidate paths relative to the manifest, best first.
 export const candidates = (pkg: Package, subpath: string): string[] => {
-  const main = subpath === "." ? [pkg.source, pkg.types, pkg.module, pkg.main].filter((t) => t !== undefined) : [];
+  const main = subpath === "." ? [pkg.source, pkg.types, pkg.module, pkg.main].filter(Predicate.isNotUndefined) : [];
   const rest = subpath === "." ? "index" : subpath.slice(2);
   const declared = [...exported(pkg.exports, subpath), ...main].flatMap(sources);
   return [...declared, `./src/${rest}`, `./${rest}`];

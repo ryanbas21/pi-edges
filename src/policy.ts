@@ -1,3 +1,4 @@
+import { Array as Arr, Order, Result } from "effect";
 import { type Category, type Confidence, type Edge, toFinding } from "./edge.js";
 import type { BoundaryRule, BoundarySuppression } from "./config.js";
 
@@ -13,37 +14,45 @@ export interface BoundaryViolation {
   message: string;
 }
 
+const compareText = (a: string, b: string) => Math.sign(a.localeCompare(b)) as -1 | 0 | 1;
+
+const byLocation = Order.combineAll<BoundaryViolation>([
+  Order.mapInput(Order.make(compareText), (v) => v.file),
+  Order.mapInput(Order.Number, (v) => v.line),
+  Order.mapInput(Order.make(compareText), (v) => v.rule),
+]);
+
 export const checkBoundaries = (
   graph: ReadonlyMap<string, ReadonlyArray<Edge>>,
   rules: ReadonlyArray<BoundaryRule>,
   relativePath: (file: string) => string = (file) => file,
 ): BoundaryViolation[] => {
-  const violations: BoundaryViolation[] = [];
-  for (const rule of rules) {
-    for (const [absolute, edges] of graph) {
-      const file = relativePath(absolute).replace(/\\/g, "/");
-      if (!rule.include.some((pattern) => pattern.test(file))) continue;
-      for (const found of edges) {
-        if (!rule.forbid.includes(found.category)) continue;
+  const violationsIn = (rule: BoundaryRule, absolute: string, edges: ReadonlyArray<Edge>) => {
+    const file = relativePath(absolute).replace(/\\/g, "/");
+    if (!rule.include.some((pattern) => pattern.test(file))) return [];
+    return edges
+      .filter((found) => rule.forbid.includes(found.category))
+      .map((found): BoundaryViolation => {
         // Project-relative, so baselines match on every machine.
-        const edge = toFinding(found, absolute, relativePath);
-        violations.push({
+        const { fn, primitive, category, confidence, line } = toFinding(found, absolute, relativePath);
+        return {
           rule: rule.name,
           severity: rule.severity ?? "warning",
           file,
-          fn: edge.fn,
-          primitive: edge.primitive,
-          category: edge.category,
-          confidence: edge.confidence,
-          line: edge.line,
-          message: rule.message ?? `${edge.category} effect is not allowed in ${file}`,
-        });
-      }
-    }
-  }
-  return violations.sort((a, b) =>
-    a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule),
+          fn,
+          primitive,
+          category,
+          confidence,
+          line,
+          message: rule.message ?? `${category} effect is not allowed in ${file}`,
+        };
+      });
+  };
+
+  const violations = rules.flatMap((rule) =>
+    Array.from(graph).flatMap(([absolute, edges]) => violationsIn(rule, absolute, edges)),
   );
+  return Arr.sort(violations, byLocation);
 };
 
 export interface SuppressionResult {
@@ -51,23 +60,22 @@ export interface SuppressionResult {
   suppressed: ReadonlyArray<BoundaryViolation & { reason: string }>;
 }
 
+const suppresses = (rule: BoundarySuppression, violation: BoundaryViolation): boolean =>
+  (rule.rule === undefined || rule.rule === violation.rule) &&
+  (rule.file === undefined || rule.file.test(violation.file)) &&
+  (rule.fn === undefined || rule.fn === violation.fn) &&
+  (rule.primitive === undefined || rule.primitive === violation.primitive) &&
+  (rule.category === undefined || rule.category === violation.category);
+
 export const applySuppressions = (
   violations: ReadonlyArray<BoundaryViolation>,
   suppressions: ReadonlyArray<BoundarySuppression>,
 ): SuppressionResult => {
-  const active: BoundaryViolation[] = [];
-  const suppressed: Array<BoundaryViolation & { reason: string }> = [];
-  for (const violation of violations) {
-    const match = suppressions.find((rule) =>
-      (rule.rule === undefined || rule.rule === violation.rule) &&
-      (rule.file === undefined || rule.file.test(violation.file)) &&
-      (rule.fn === undefined || rule.fn === violation.fn) &&
-      (rule.primitive === undefined || rule.primitive === violation.primitive) &&
-      (rule.category === undefined || rule.category === violation.category),
-    );
-    if (match) suppressed.push({ ...violation, reason: match.reason });
-    else active.push(violation);
-  }
+  // partition returns the successes first, then the failures.
+  const [suppressed, active] = Arr.partition(violations, (violation) => {
+    const match = suppressions.find((rule) => suppresses(rule, violation));
+    return match ? Result.succeed({ ...violation, reason: match.reason }) : Result.fail(violation);
+  });
   return { active, suppressed };
 };
 

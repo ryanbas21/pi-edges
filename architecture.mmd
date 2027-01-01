@@ -1,0 +1,2090 @@
+flowchart LR
+  f0["src/baseline.ts#BaselineSchema.entries"]
+  f1["src/baseline.ts#compareBaseline"]
+  f2["src/baseline.ts#createBaseline"]
+  f3["src/baseline.ts#keyOf"]
+  f4["src/baseline.ts#readBaseline"]
+  f5["src/baseline.ts#writeBaseline"]
+  f6["src/bindings.ts#boundValue"]
+  f7["src/bindings.ts#declarationOf"]
+  f8["src/bindings.ts#loadedModule"]
+  f9["src/bindings.ts#names"]
+  f10["src/bindings.ts#shadowsRequire"]
+  f11["src/bindings.ts#unwrap"]
+  f12["src/cache.ts#Entry.facts.edges"]
+  f13["src/cache.ts#Registry.effects"]
+  f14["src/cache.ts#analyzerVersion"]
+  f15["src/cache.ts#makeCache"]
+  f16["src/cache.ts#makeCache.entry"]
+  f17["src/cache.ts#makeCache.onDisk"]
+  f18["src/cache.ts#sha256"]
+  f19["src/cli-main.ts#module"]
+  f20["src/cli.ts#module"]
+  f21["src/cli.ts#cliCommand"]
+  f22["src/cli.ts#indexed"]
+  f23["src/config.ts#ConfigSchema.boundaries"]
+  f24["src/config.ts#ConfigSchema.effects"]
+  f25["src/config.ts#ConfigSchema.suppressions"]
+  f26["src/config.ts#readProjectConfig"]
+  f27["src/core.ts#module"]
+  f28["src/core.ts#Category"]
+  f29["src/core.ts#Confidence"]
+  f30["src/core.ts#analyze"]
+  f31["src/core.ts#analyze.isImported"]
+  f32["src/core.ts#analyze.lineOf"]
+  f33["src/core.ts#bindingHas"]
+  f34["src/core.ts#bindingOwner"]
+  f35["src/core.ts#bindingOwner.owner"]
+  f36["src/core.ts#edgesOf"]
+  f37["src/core.ts#effectSource"]
+  f38["src/core.ts#findEdges"]
+  f39["src/core.ts#hasBody"]
+  f40["src/core.ts#importedEffects"]
+  f41["src/core.ts#isShadowed"]
+  f42["src/core.ts#match"]
+  f43["src/core.ts#matchNode"]
+  f44["src/core.ts#moduleRule"]
+  f45["src/core.ts#newEdges"]
+  f46["src/core.ts#parameterShadows"]
+  f47["src/core.ts#propertyCategory"]
+  f48["src/core.ts#qualified"]
+  f49["src/core.ts#referenced"]
+  f50["src/core.ts#report"]
+  f51["src/core.ts#resolveLocal"]
+  f52["src/core.ts#resolveLocal.permits"]
+  f53["src/core.ts#rules"]
+  f54["src/core.ts#scopeDeclares"]
+  f55["src/core.ts#scopeDeclares.visit"]
+  f56["src/core.ts#scopeName"]
+  f57["src/core.ts#walk"]
+  f58["src/design.ts#cap"]
+  f59["src/design.ts#classify"]
+  f60["src/design.ts#designNotes"]
+  f61["src/design.ts#designNotesFor"]
+  f62["src/design.ts#injectable"]
+  f63["src/design.ts#labelOf"]
+  f64["src/design.ts#mutationAdvice"]
+  f65["src/design.ts#nextStepAdvice"]
+  f66["src/diagram.ts#callPrimitive"]
+  f67["src/diagram.ts#label"]
+  f68["src/diagram.ts#splitId"]
+  f69["src/diagram.ts#toMermaid"]
+  f70["src/effect-library.ts#MEMBERS"]
+  f71["src/effect-library.ts#MEMBERS.Effect"]
+  f72["src/effect-library.ts#acquired"]
+  f73["src/effect-library.ts#effectMember"]
+  f74["src/effect-library.ts#effectModules"]
+  f75["src/effect-library.ts#isPathService"]
+  f76["src/effect-library.ts#moduleMember"]
+  f77["src/effect-library.ts#only"]
+  f78["src/effect-library.ts#serviceCategory"]
+  f79["src/graph.ts#taint"]
+  f80["src/graph.ts#taint.of"]
+  f81["src/impact.ts#impactAnalysis"]
+  f82["src/impact.ts#splitId"]
+  f83["src/index.ts#module"]
+  f84["src/index.ts#TraceParams"]
+  f85["src/index.ts#cached"]
+  f86["src/index.ts#changedSourcePaths"]
+  f87["src/index.ts#errorMessage"]
+  f88["src/index.ts#execute"]
+  f89["src/index.ts#execute.formatPath"]
+  f90["src/index.ts#execute.program"]
+  f91["src/index.ts#execute.relativeEdges"]
+  f92["src/index.ts#forTool"]
+  f93["src/index.ts#handler"]
+  f94["src/index.ts#logFailure"]
+  f95["src/index.ts#mayMutate"]
+  f96["src/index.ts#reindex"]
+  f97["src/link.ts#findExport"]
+  f98["src/link.ts#findExport.follow"]
+  f99["src/link.ts#link"]
+  f100["src/link.ts#linkDetailed"]
+  f101["src/link.ts#linkDetailed.id"]
+  f102["src/link.ts#linkDetailed.knownFunctions"]
+  f103["src/link.ts#linkDetailed.resolve"]
+  f104["src/link.ts#resolveFile"]
+  f105["src/link.ts#resolveModule"]
+  f106["src/link.ts#unresolved"]
+  f107["src/modules.ts#isExported"]
+  f108["src/modules.ts#namedExports"]
+  f109["src/modules.ts#namedImports"]
+  f110["src/policy.ts#applySuppressions"]
+  f111["src/policy.ts#checkBoundaries"]
+  f112["src/policy.ts#formatBoundaryViolations"]
+  f113["src/policy.ts#glob"]
+  f114["src/project.ts#gitFiles"]
+  f115["src/project.ts#isManifest"]
+  f116["src/project.ts#isSource"]
+  f117["src/project.ts#loadProject"]
+  f118["src/project.ts#loadProject.snapshot"]
+  f119["src/project.ts#projectFiles"]
+  f120["src/project.ts#readPackage"]
+  f121["src/project.ts#refreshProject"]
+  f122["src/project.ts#requiresFullRefresh"]
+  f123["src/project.ts#sourceFiles"]
+  f124["src/pure.ts#effectImports"]
+  f125["src/pure.ts#isPure"]
+  f126["src/pure.ts#rootName"]
+  f127["src/trace.ts#callee"]
+  f128["src/trace.ts#traceEffects"]
+  f129["src/trace.ts#traceEffects.visit"]
+  f130["src/workspace.ts#candidates"]
+  f131["src/workspace.ts#exported"]
+  f132["src/workspace.ts#findPackage"]
+  f133["src/workspace.ts#sources"]
+  f134["src/workspace.ts#strings"]
+  f135["test/baseline.test.ts#module"]
+  f136["test/baseline.test.ts#violation"]
+  f137["test/cache.test.ts#module"]
+  f138["test/cache.test.ts#program"]
+  f139["test/cache.test.ts#program.run"]
+  f140["test/cli.test.ts#module"]
+  f141["test/cli.test.ts#runCheck"]
+  f142["test/core.test.ts#module"]
+  f143["test/core.test.ts#concrete"]
+  f144["test/core.test.ts#inEffect"]
+  f145["test/core.test.ts#names"]
+  f146["test/design.test.ts#module"]
+  f147["test/design.test.ts#notesFor"]
+  f148["test/design.test.ts#program"]
+  f149["test/design.test.ts#recordExtension"]
+  f150["test/diagram.test.ts#module"]
+  f151["test/impact.test.ts#module"]
+  f152["test/index.test.ts#module"]
+  f153["test/index.test.ts#program"]
+  f154["test/index.test.ts#program.ctx.ui.setWidget"]
+  f155["test/index.test.ts#ui.setWidget"]
+  f156["test/link.test.ts#module"]
+  f157["test/link.test.ts#run"]
+  f158["test/policy.test.ts#module"]
+  f159["test/project.test.ts#module"]
+  f160["test/project.test.ts#factsIn"]
+  f161["test/project.test.ts#program"]
+  f162["test/project.test.ts#program.list"]
+  f163["test/trace.test.ts#module"]
+  f2 -->|L42| f3
+  f1 -->|L56| f3
+  f1 -->|L58| f3
+  f1 -->|L59| f3
+  f0 -->|L25| f28
+  f11 -->|L12| f11
+  f10 -->|L18| f9
+  f10 -->|L23| f9
+  f8 -->|L42| f11
+  f8 -->|L45| f10
+  f9 -->|L53| f9
+  f7 -->|L58| f9
+  f7 -->|L62| f9
+  f6 -->|L71| f7
+  f14 -->|L56| f18
+  f15 -->|L60| f14
+  f15 -->|L70| f18
+  f15 -->|L72| f18
+  f15 -->|L77| f18
+  f15 -->|L85| f17
+  f15 -->|L101| f17
+  f13 -->|L13| f28
+  f12 -->|L22| f28
+  f12 -->|L22| f29
+  f15 -->|L69| f26
+  f16 -->|L99| f30
+  f19 -->|L11| f21
+  f20 -->|L28| f50
+  f20 -->|L38| f112
+  f20 -->|L63| f69
+  f24 -->|L32| f28
+  f23 -->|L37| f28
+  f25 -->|L46| f28
+  f27 -->|L30| f53
+  f27 -->|L31| f53
+  f27 -->|L32| f53
+  f27 -->|L33| f53
+  f27 -->|L34| f53
+  f27 -->|L35| f53
+  f27 -->|L36| f53
+  f27 -->|L37| f53
+  f27 -->|L38| f53
+  f27 -->|L39| f53
+  f27 -->|L40| f53
+  f27 -->|L41| f53
+  f27 -->|L42| f53
+  f27 -->|L43| f53
+  f27 -->|L44| f53
+  f27 -->|L45| f53
+  f27 -->|L46| f53
+  f37 -->|L68| f44
+  f40 -->|L77| f44
+  f57 -->|L115| f56
+  f57 -->|L118| f57
+  f33 -->|L128| f33
+  f55 -->|L136| f33
+  f54 -->|L144| f55
+  f41 -->|L158| f33
+  f41 -->|L161| f33
+  f41 -->|L163| f39
+  f41 -->|L163| f54
+  f41 -->|L166| f54
+  f41 -->|L170| f33
+  f43 -->|L189| f42
+  f43 -->|L194| f42
+  f43 -->|L198| f41
+  f43 -->|L198| f41
+  f43 -->|L202| f42
+  f43 -->|L205| f42
+  f43 -->|L207| f41
+  f43 -->|L208| f42
+  f43 -->|L208| f47
+  f43 -->|L213| f41
+  f43 -->|L213| f41
+  f43 -->|L217| f42
+  f43 -->|L219| f41
+  f43 -->|L219| f41
+  f43 -->|L221| f42
+  f43 -->|L224| f42
+  f43 -->|L230| f41
+  f43 -->|L233| f42
+  f35 -->|L252| f56
+  f34 -->|L258| f33
+  f34 -->|L258| f35
+  f34 -->|L259| f33
+  f34 -->|L260| f35
+  f34 -->|L262| f35
+  f34 -->|L263| f33
+  f34 -->|L264| f35
+  f46 -->|L275| f33
+  f51 -->|L289| f46
+  f51 -->|L290| f34
+  f51 -->|L293| f52
+  f51 -->|L299| f52
+  f51 -->|L300| f52
+  f51 -->|L306| f46
+  f38 -->|L333| f36
+  f38 -->|L333| f30
+  f30 -->|L337| f40
+  f30 -->|L340| f37
+  f30 -->|L341| f57
+  f30 -->|L347| f56
+  f30 -->|L348| f48
+  f30 -->|L349| f48
+  f30 -->|L353| f43
+  f30 -->|L354| f48
+  f30 -->|L354| f32
+  f30 -->|L357| f49
+  f30 -->|L358| f51
+  f30 -->|L359| f48
+  f30 -->|L359| f32
+  f31 -->|L366| f51
+  f30 -->|L368| f49
+  f30 -->|L368| f31
+  f30 -->|L369| f48
+  f30 -->|L369| f32
+  f30 -->|L380| f43
+  f30 -->|L380| f43
+  f30 -->|L381| f51
+  f30 -->|L381| f31
+  f30 -->|L384| f48
+  f30 -->|L384| f32
+  f37 -->|L65| f8
+  f37 -->|L67| f78
+  f56 -->|L102| f124
+  f56 -->|L102| f126
+  f43 -->|L188| f78
+  f43 -->|L193| f73
+  f43 -->|L204| f6
+  f43 -->|L216| f6
+  f43 -->|L228| f6
+  f34 -->|L266| f109
+  f51 -->|L305| f126
+  f36 -->|L329| f106
+  f36 -->|L330| f79
+  f30 -->|L338| f124
+  f30 -->|L339| f74
+  f30 -->|L363| f109
+  f30 -->|L380| f8
+  f30 -->|L381| f6
+  f30 -->|L381| f126
+  f30 -->|L381| f75
+  f30 -->|L381| f125
+  f30 -->|L381| f126
+  f30 -->|L386| f108
+  f59 -->|L84| f58
+  f59 -->|L85| f58
+  f59 -->|L90| f63
+  f59 -->|L93| f63
+  f59 -->|L94| f63
+  f59 -->|L97| f62
+  f59 -->|L100| f62
+  f59 -->|L101| f63
+  f61 -->|L111| f59
+  f61 -->|L120| f58
+  f61 -->|L127| f58
+  f61 -->|L132| f58
+  f60 -->|L156| f59
+  f60 -->|L162| f58
+  f60 -->|L166| f61
+  f60 -->|L168| f65
+  f65 -->|L178| f58
+  f65 -->|L182| f58
+  f64 -->|L192| f58
+  f66 -->|L11| f68
+  f66 -->|L12| f68
+  f69 -->|L32| f66
+  f69 -->|L47| f68
+  f69 -->|L49| f67
+  f69 -->|L49| f67
+  f69 -->|L66| f67
+  f69 -->|L66| f67
+  f69 -->|L66| f67
+  f70 -->|L31| f77
+  f70 -->|L32| f77
+  f70 -->|L33| f77
+  f70 -->|L34| f77
+  f70 -->|L35| f77
+  f73 -->|L59| f76
+  f72 -->|L80| f76
+  f72 -->|L85| f76
+  f78 -->|L92| f72
+  f75 -->|L96| f72
+  f79 -->|L11| f80
+  f79 -->|L17| f80
+  f79 -->|L19| f80
+  f79 -->|L24| f80
+  f81 -->|L53| f82
+  f94 -->|L68| f87
+  f85 -->|L76| f96
+  f83 -->|L92| f96
+  f83 -->|L93| f94
+  f83 -->|L101| f95
+  f83 -->|L106| f94
+  f83 -->|L113| f95
+  f83 -->|L124| f86
+  f83 -->|L158| f94
+  f93 -->|L186| f85
+  f93 -->|L191| f85
+  f93 -->|L196| f96
+  f93 -->|L200| f85
+  f93 -->|L243| f94
+  f93 -->|L244| f87
+  f88 -->|L273| f92
+  f88 -->|L283| f91
+  f88 -->|L288| f91
+  f90 -->|L293| f94
+  f88 -->|L295| f90
+  f88 -->|L309| f92
+  f88 -->|L321| f89
+  f90 -->|L332| f94
+  f88 -->|L333| f90
+  f88 -->|L348| f92
+  f90 -->|L371| f94
+  f88 -->|L372| f90
+  f88 -->|L385| f92
+  f90 -->|L414| f94
+  f88 -->|L415| f90
+  f88 -->|L432| f92
+  f90 -->|L439| f94
+  f88 -->|L440| f90
+  f84 -->|L20| f28
+  f83 -->|L138| f45
+  f83 -->|L140| f50
+  f83 -->|L145| f45
+  f83 -->|L154| f64
+  f93 -->|L192| f112
+  f93 -->|L209| f50
+  f88 -->|L285| f50
+  f88 -->|L288| f60
+  f88 -->|L311| f128
+  f88 -->|L349| f81
+  f88 -->|L386| f112
+  f88 -->|L434| f69
+  f98 -->|L32| f97
+  f97 -->|L35| f98
+  f97 -->|L38| f98
+  f105 -->|L46| f104
+  f105 -->|L50| f104
+  f103 -->|L70| f105
+  f100 -->|L80| f101
+  f100 -->|L81| f101
+  f100 -->|L81| f101
+  f100 -->|L84| f103
+  f100 -->|L86| f97
+  f100 -->|L86| f103
+  f100 -->|L91| f102
+  f100 -->|L92| f101
+  f100 -->|L92| f101
+  f100 -->|L93| f106
+  f100 -->|L93| f101
+  f99 -->|L114| f100
+  f105 -->|L47| f132
+  f105 -->|L49| f130
+  f100 -->|L97| f79
+  f108 -->|L39| f109
+  f108 -->|L43| f107
+  f111 -->|L46| f113
+  f110 -->|L85| f113
+  f123 -->|L46| f123
+  f123 -->|L46| f116
+  f123 -->|L46| f115
+  f114 -->|L70| f116
+  f114 -->|L70| f115
+  f119 -->|L75| f114
+  f119 -->|L75| f123
+  f117 -->|L80| f119
+  f117 -->|L81| f120
+  f117 -->|L81| f115
+  f117 -->|L83| f116
+  f121 -->|L108| f122
+  f121 -->|L108| f117
+  f121 -->|L112| f116
+  f121 -->|L118| f117
+  f126 -->|L32| f126
+  f129 -->|L53| f127
+  f128 -->|L76| f129
+  f134 -->|L15| f134
+  f131 -->|L19| f134
+  f131 -->|L22| f134
+  f131 -->|L27| f134
+  f130 -->|L43| f133
+  f130 -->|L43| f131
+  f135 -->|L18| f136
+  f135 -->|L19| f136
+  f135 -->|L20| f136
+  f135 -->|L18| f2
+  f135 -->|L19| f1
+  f138 -->|L13| f15
+  f138 -->|L13| f36
+  f138 -->|L49| f15
+  f138 -->|L49| f36
+  f138 -->|L67| f15
+  f138 -->|L70| f30
+  f137 -->|L81| f30
+  f137 -->|L82| f30
+  f137 -->|L84| f99
+  f140 -->|L40| f141
+  f140 -->|L48| f141
+  f142 -->|L8| f145
+  f142 -->|L12| f145
+  f142 -->|L16| f145
+  f142 -->|L17| f145
+  f142 -->|L51| f145
+  f142 -->|L74| f145
+  f142 -->|L85| f145
+  f142 -->|L91| f145
+  f142 -->|L96| f145
+  f142 -->|L101| f145
+  f142 -->|L110| f145
+  f142 -->|L114| f145
+  f142 -->|L179| f143
+  f142 -->|L183| f143
+  f142 -->|L184| f143
+  f142 -->|L185| f143
+  f142 -->|L189| f143
+  f142 -->|L190| f143
+  f144 -->|L194| f143
+  f142 -->|L206| f144
+  f142 -->|L210| f143
+  f142 -->|L211| f143
+  f142 -->|L216| f143
+  f142 -->|L221| f143
+  f142 -->|L222| f144
+  f142 -->|L231| f143
+  f142 -->|L250| f143
+  f142 -->|L255| f143
+  f145 -->|L5| f38
+  f142 -->|L22| f38
+  f142 -->|L29| f38
+  f142 -->|L33| f38
+  f142 -->|L34| f38
+  f142 -->|L35| f45
+  f142 -->|L39| f38
+  f142 -->|L40| f38
+  f142 -->|L41| f45
+  f142 -->|L47| f45
+  f142 -->|L47| f38
+  f142 -->|L47| f38
+  f142 -->|L59| f38
+  f142 -->|L63| f38
+  f142 -->|L68| f38
+  f142 -->|L106| f38
+  f142 -->|L118| f38
+  f142 -->|L123| f38
+  f142 -->|L129| f38
+  f142 -->|L134| f38
+  f142 -->|L138| f38
+  f142 -->|L145| f36
+  f142 -->|L145| f30
+  f142 -->|L150| f38
+  f142 -->|L158| f38
+  f142 -->|L163| f38
+  f143 -->|L167| f38
+  f142 -->|L227| f38
+  f142 -->|L244| f38
+  f146 -->|L73| f147
+  f146 -->|L79| f147
+  f146 -->|L86| f147
+  f146 -->|L91| f147
+  f146 -->|L98| f149
+  f146 -->|L116| f149
+  f146 -->|L149| f149
+  f146 -->|L156| f149
+  f146 -->|L35| f61
+  f146 -->|L53| f61
+  f146 -->|L57| f61
+  f146 -->|L62| f60
+  f147 -->|L70| f60
+  f147 -->|L70| f38
+  f150 -->|L12| f30
+  f150 -->|L13| f30
+  f150 -->|L15| f100
+  f150 -->|L16| f69
+  f151 -->|L13| f30
+  f151 -->|L14| f30
+  f151 -->|L15| f30
+  f151 -->|L17| f100
+  f151 -->|L18| f81
+  f151 -->|L27| f30
+  f151 -->|L28| f100
+  f151 -->|L29| f81
+  f156 -->|L19| f157
+  f156 -->|L30| f157
+  f157 -->|L7| f30
+  f157 -->|L8| f99
+  f156 -->|L44| f30
+  f156 -->|L46| f99
+  f156 -->|L60| f30
+  f156 -->|L61| f99
+  f156 -->|L67| f30
+  f158 -->|L21| f111
+  f158 -->|L25| f112
+  f158 -->|L33| f111
+  f158 -->|L38| f110
+  f158 -->|L47| f112
+  f161 -->|L21| f160
+  f161 -->|L42| f160
+  f161 -->|L44| f160
+  f161 -->|L45| f160
+  f161 -->|L64| f160
+  f161 -->|L67| f160
+  f161 -->|L68| f160
+  f160 -->|L8| f30
+  f161 -->|L21| f117
+  f161 -->|L42| f117
+  f161 -->|L44| f121
+  f161 -->|L45| f117
+  f161 -->|L64| f117
+  f161 -->|L67| f121
+  f161 -->|L68| f117
+  f163 -->|L12| f30
+  f163 -->|L13| f30
+  f163 -->|L15| f99
+  f163 -->|L16| f128
+  f163 -->|L30| f30
+  f163 -->|L31| f99
+  f163 -->|L32| f128
+  f163 -->|L33| f128
+  e0(["fs/high: FileSystem.FileSystem"])
+  f4 -->|L65| e0
+  e1(["fs/high: fs.exists"])
+  f4 -->|L68| e1
+  e2(["fs/high: fs.readFileString"])
+  f4 -->|L69| e2
+  e3(["console/high: console.warn"])
+  f4 -->|L72| e3
+  f5 -->|L80| e0
+  f5 -->|L83| e1
+  e4(["fs/high: fs.makeDirectory"])
+  f5 -->|L83| e4
+  e5(["fs/high: fs.writeFileString"])
+  f5 -->|L84| e5
+  e6(["unknown/low: entries.set()"])
+  f2 -->|L42| e6
+  e7(["unknown/low: [...entries.values()].sort()"])
+  f2 -->|L46| e7
+  e8(["unknown/low: entries.values()"])
+  f2 -->|L46| e8
+  e9(["unknown/low: a.file.localeCompare()"])
+  f2 -->|L47| e9
+  e10(["unknown/low: a.fn.localeCompare()"])
+  f2 -->|L47| e10
+  e11(["unknown/low: a.rule.localeCompare()"])
+  f2 -->|L47| e11
+  e12(["unknown/low: known.has()"])
+  f1 -->|L58| e12
+  f1 -->|L59| e12
+  e13(["unknown/low: ts.isParenthesizedExpression()"])
+  f11 -->|L10| e13
+  e14(["unknown/low: ts.isAwaitExpression()"])
+  f11 -->|L10| e14
+  e15(["unknown/low: ts.isAsExpression()"])
+  f11 -->|L11| e15
+  e16(["unknown/low: ts.isNonNullExpression()"])
+  f11 -->|L11| e16
+  e17(["unknown/low: ts.isFunctionLike()"])
+  f10 -->|L18| e17
+  e18(["unknown/low: ts.isBlock()"])
+  f10 -->|L20| e18
+  e19(["unknown/low: ts.isSourceFile()"])
+  f10 -->|L20| e19
+  e20(["unknown/low: ts.isModuleBlock()"])
+  f10 -->|L20| e20
+  e21(["unknown/low: ts.isVariableStatement()"])
+  f10 -->|L22| e21
+  e22(["unknown/low: ts.isFunctionDeclaration()"])
+  f10 -->|L25| e22
+  e23(["unknown/low: ts.isClassDeclaration()"])
+  f10 -->|L25| e23
+  e24(["unknown/low: ts.isImportDeclaration()"])
+  f10 -->|L27| e24
+  e25(["unknown/low: ts.isNamespaceImport()"])
+  f10 -->|L31| e25
+  e26(["unknown/low: ts.isNamedImports()"])
+  f10 -->|L32| e26
+  e27(["unknown/low: ts.isCallExpression()"])
+  f8 -->|L43| e27
+  e28(["unknown/low: ts.isIdentifier()"])
+  f8 -->|L45| e28
+  e29(["unknown/low: ts.isStringLiteralLike()"])
+  f8 -->|L47| e29
+  f9 -->|L51| e28
+  e30(["unknown/low: ts.isBindingElement()"])
+  f9 -->|L53| e30
+  f7 -->|L58| e17
+  f7 -->|L59| e18
+  f7 -->|L59| e19
+  f7 -->|L59| e20
+  f7 -->|L61| e21
+  e31(["unknown/low: statement.declarationList.declarations.f()"])
+  f7 -->|L62| e31
+  e32(["unknown/low: source()"])
+  f6 -->|L73| e32
+  f14 -->|L43| e0
+  f14 -->|L51| e1
+  f14 -->|L52| e2
+  f15 -->|L65| e0
+  f15 -->|L68| e2
+  e33(["storage/high: KeyValueStore.KeyValueStore"])
+  f17 -->|L80| e33
+  f15 -->|L90| e3
+  f15 -->|L108| e3
+  e34(["unknown/low: digest.digestHex()"])
+  f18 -->|L38| e34
+  e35(["unknown/low: newTextEncoder().encode()"])
+  f18 -->|L38| e35
+  e36(["unknown/low: TextEncoder()"])
+  f18 -->|L38| e36
+  e37(["unknown/low: fs.exists(tsFile).pipe()"])
+  f14 -->|L51| e37
+  e38(["unknown/low: onDisk((store)=store.get(id)).pipe()"])
+  f15 -->|L85| e38
+  e39(["unknown/low: store.get()"])
+  f15 -->|L85| e39
+  e40(["unknown/low: onDisk((store)=store.set( .gitignore , ()"])
+  f15 -->|L101| e40
+  e41(["unknown/low: store.set( .gitignore , *\n ).pipe()"])
+  f15 -->|L102| e41
+  e42(["unknown/low: store.set()"])
+  f15 -->|L102| e42
+  f15 -->|L104| e42
+  e43(["process/high: process.argv.slice"])
+  f19 -->|L11| e43
+  e44(["console/high: console.error"])
+  f19 -->|L16| e44
+  e45(["process/high: process.exitCode"])
+  f19 -->|L17| e45
+  e46(["unknown/low: EdgeProject.layer.pipe()"])
+  f19 -->|L9| e46
+  e47(["unknown/low: runtime.runPromise()"])
+  f19 -->|L14| e47
+  e48(["unknown/low: runtime.dispose()"])
+  f19 -->|L19| e48
+  e49(["process/high: process.cwd"])
+  f22 -->|L10| e49
+  e50(["console/high: Console.log"])
+  f20 -->|L30| e50
+  f20 -->|L38| e50
+  f20 -->|L46| e45
+  f20 -->|L56| e50
+  f20 -->|L63| e50
+  e51(["unknown/low: project.index()"])
+  f22 -->|L12| e51
+  e52(["unknown/low: project.link()"])
+  f20 -->|L22| e52
+  e53(["unknown/low: graph.keys()"])
+  f20 -->|L23| e53
+  e54(["unknown/low: graph.get()"])
+  f20 -->|L25| e54
+  e55(["unknown/low: project.check()"])
+  f20 -->|L37| e55
+  e56(["unknown/low: project.acceptBaseline()"])
+  f20 -->|L55| e56
+  f20 -->|L63| e52
+  f26 -->|L54| e0
+  f26 -->|L57| e1
+  f26 -->|L57| e2
+  f26 -->|L61| e3
+  e57(["unknown/low: registry.find()"])
+  f44 -->|L53| e57
+  e58(["unknown/low: RULES.get()"])
+  f44 -->|L54| e58
+  f40 -->|L74| e24
+  e59(["unknown/low: ts.isStringLiteral()"])
+  f40 -->|L74| e59
+  e60(["unknown/low: allows()"])
+  f40 -->|L80| e60
+  e61(["unknown/low: names.set()"])
+  f40 -->|L80| e61
+  f40 -->|L82| e25
+  f40 -->|L82| e60
+  f40 -->|L82| e61
+  f40 -->|L83| e26
+  f40 -->|L86| e60
+  f40 -->|L86| e61
+  f56 -->|L96| e17
+  e62(["unknown/low: ts.isClassLike()"])
+  f56 -->|L96| e62
+  e63(["unknown/low: ts.isObjectLiteralExpression()"])
+  f56 -->|L97| e63
+  e64(["unknown/low: ts.isConstructorDeclaration()"])
+  f56 -->|L98| e64
+  f56 -->|L99| e17
+  f56 -->|L99| e62
+  e65(["unknown/low: node.name.getText()"])
+  f56 -->|L99| e65
+  f56 -->|L102| e27
+  e66(["unknown/low: effectImports(file).has()"])
+  f56 -->|L102| e66
+  f56 -->|L103| e27
+  e67(["unknown/low: ts.isVariableDeclaration()"])
+  f56 -->|L105| e67
+  e68(["unknown/low: ts.isPropertyAssignment()"])
+  f56 -->|L105| e68
+  e69(["unknown/low: ts.isPropertyDeclaration()"])
+  f56 -->|L105| e69
+  e70(["unknown/low: p.name.getText()"])
+  f56 -->|L106| e70
+  e71(["unknown/low: ts.isTypeNode()"])
+  f57 -->|L114| e71
+  f57 -->|L114| e24
+  e72(["unknown/low: node.getChildren()"])
+  f57 -->|L118| e72
+  f33 -->|L127| e28
+  f33 -->|L128| e30
+  f55 -->|L136| e67
+  f55 -->|L137| e22
+  f55 -->|L137| e23
+  e73(["unknown/low: ts.isEnumDeclaration()"])
+  f55 -->|L137| e73
+  f55 -->|L139| e17
+  f55 -->|L139| e62
+  f55 -->|L141| e18
+  f55 -->|L141| e19
+  f55 -->|L141| e17
+  e74(["unknown/low: ts.forEachChild()"])
+  f55 -->|L142| e74
+  e75(["unknown/low: ts.isParameter()"])
+  f41 -->|L156| e75
+  f41 -->|L156| e30
+  e76(["unknown/low: ts.isCatchClause()"])
+  f41 -->|L156| e76
+  f41 -->|L157| e76
+  f41 -->|L160| e17
+  e77(["unknown/low: ts.isFunctionExpression()"])
+  f41 -->|L162| e77
+  e78(["unknown/low: ts.isClassExpression()"])
+  f41 -->|L162| e78
+  f41 -->|L165| e18
+  e79(["unknown/low: ts.isCaseBlock()"])
+  f41 -->|L165| e79
+  f41 -->|L165| e19
+  e80(["unknown/low: ts.isForStatement()"])
+  f41 -->|L168| e80
+  e81(["unknown/low: ts.isForInStatement()"])
+  f41 -->|L168| e81
+  e82(["unknown/low: ts.isForOfStatement()"])
+  f41 -->|L168| e82
+  e83(["unknown/low: ts.isVariableDeclarationList()"])
+  f41 -->|L169| e83
+  f41 -->|L171| e19
+  f47 -->|L180| e58
+  f47 -->|L180| e58
+  e84(["unknown/low: ts.isYieldExpression()"])
+  f43 -->|L187| e84
+  e85(["unknown/low: ts.isPropertyAccessExpression()"])
+  f43 -->|L187| e85
+  e86(["unknown/low: node.expression.getText()"])
+  f43 -->|L189| e86
+  f43 -->|L191| e85
+  e87(["unknown/low: node.getText()"])
+  f43 -->|L194| e87
+  f43 -->|L195| e85
+  f43 -->|L196| e87
+  f43 -->|L201| e32
+  e88(["unknown/low: /^[\w$.?]+$/.test()"])
+  f43 -->|L204| e88
+  e89(["unknown/low: imported.get()"])
+  f43 -->|L206| e89
+  f43 -->|L210| e27
+  f43 -->|L211| e86
+  f43 -->|L216| e28
+  f43 -->|L218| e89
+  e90(["unknown/low: RULES.has()"])
+  f43 -->|L219| e90
+  f43 -->|L220| e58
+  f43 -->|L224| e28
+  e91(["unknown/low: ts.isNewExpression()"])
+  f43 -->|L226| e91
+  f43 -->|L227| e86
+  f43 -->|L229| e89
+  f43 -->|L231| e58
+  f49 -->|L242| e27
+  f49 -->|L242| e91
+  e92(["unknown/low: names.unshift()"])
+  f35 -->|L253| e92
+  f34 -->|L258| e67
+  f34 -->|L259| e17
+  f34 -->|L261| e22
+  f34 -->|L261| e23
+  f34 -->|L263| e76
+  f34 -->|L265| e24
+  e93(["unknown/low: namedImports(file).find()"])
+  f34 -->|L266| e93
+  f46 -->|L275| e17
+  f51 -->|L288| e28
+  e94(["unknown/low: containers.has()"])
+  f51 -->|L297| e94
+  e95(["unknown/low: functions.has()"])
+  f51 -->|L299| e95
+  f51 -->|L300| e94
+  f51 -->|L300| e95
+  f51 -->|L304| e85
+  e96(["unknown/low: scope.findLastIndex()"])
+  f51 -->|L309| e96
+  f51 -->|L309| e94
+  f51 -->|L311| e95
+  e97(["unknown/low: ref.expression.getText()"])
+  f51 -->|L313| e97
+  f51 -->|L314| e95
+  e98(["unknown/low: ts.createSourceFile()"])
+  f30 -->|L336| e98
+  e99(["unknown/low: file.getLineAndCharacterOfPosition()"])
+  f32 -->|L342| e99
+  e100(["unknown/low: node.getStart()"])
+  f32 -->|L342| e100
+  f30 -->|L348| e62
+  f30 -->|L348| e63
+  e101(["unknown/low: containers.add()"])
+  f30 -->|L348| e101
+  e102(["unknown/low: functions.add()"])
+  f30 -->|L349| e102
+  e103(["unknown/low: imported.has()"])
+  f30 -->|L363| e103
+  e104(["unknown/low: effect.has()"])
+  f30 -->|L363| e104
+  f31 -->|L366| e28
+  e105(["unknown/low: locals.has()"])
+  f31 -->|L366| e105
+  f30 -->|L370| e91
+  f30 -->|L376| e27
+  f30 -->|L376| e91
+  f30 -->|L379| e77
+  e106(["unknown/low: ts.isArrowFunction()"])
+  f30 -->|L379| e106
+  f30 -->|L379| e13
+  e107(["unknown/low: sources()"])
+  f30 -->|L380| e107
+  e108(["unknown/low: isImported(scope)()"])
+  f30 -->|L381| e108
+  f30 -->|L381| e91
+  f30 -->|L381| e104
+  e109(["unknown/low: callee.getText()"])
+  f30 -->|L383| e109
+  e110(["unknown/low: empty.push()"])
+  f59 -->|L61| e110
+  e111(["unknown/low: undetermined.push()"])
+  f59 -->|L62| e111
+  e112(["unknown/low: byFn.get()"])
+  f59 -->|L65| e112
+  e113(["unknown/low: group.push()"])
+  f59 -->|L66| e113
+  e114(["unknown/low: byFn.set()"])
+  f59 -->|L67| e114
+  e115(["unknown/low: unknown.push()"])
+  f59 -->|L79| e115
+  e116(["unknown/low: effectFiles.add()"])
+  f59 -->|L83| e116
+  e117(["unknown/low: edges.push()"])
+  f59 -->|L90| e117
+  f59 -->|L94| e117
+  e118(["unknown/low: core.push()"])
+  f59 -->|L101| e118
+  e119(["unknown/low: injectCandidates.push()"])
+  f59 -->|L102| e119
+  e120(["unknown/low: lines.push()"])
+  f61 -->|L114| e120
+  f61 -->|L117| e120
+  f61 -->|L121| e120
+  f61 -->|L122| e120
+  f61 -->|L124| e120
+  f61 -->|L128| e120
+  f61 -->|L129| e120
+  f61 -->|L133| e120
+  f61 -->|L134| e120
+  f61 -->|L136| e120
+  e121(["unknown/low: lookup()"])
+  f60 -->|L152| e121
+  e122(["unknown/low: missing.push()"])
+  f60 -->|L153| e122
+  e123(["unknown/low: files.push()"])
+  f60 -->|L154| e123
+  f60 -->|L158| e120
+  e124(["unknown/low: files.find()"])
+  f60 -->|L160| e124
+  f60 -->|L161| e124
+  f60 -->|L163| e120
+  f60 -->|L165| e120
+  f60 -->|L167| e120
+  f60 -->|L168| e120
+  e125(["unknown/low: parts.push()"])
+  f65 -->|L179| e125
+  f65 -->|L184| e125
+  e126(["unknown/low: id.lastIndexOf()"])
+  f68 -->|L4| e126
+  e127(["unknown/low: functionNames.add()"])
+  f69 -->|L24| e127
+  f69 -->|L25| e127
+  f69 -->|L35| e127
+  e128(["unknown/low: terminal.push()"])
+  f69 -->|L36| e128
+  e129(["unknown/low: [...functionNames].sort()"])
+  f69 -->|L41| e129
+  f69 -->|L49| e120
+  e130(["unknown/low: ids.get()"])
+  f69 -->|L52| e130
+  f69 -->|L53| e130
+  f69 -->|L54| e120
+  f69 -->|L59| e130
+  e131(["unknown/low: effectIds.get()"])
+  f69 -->|L62| e131
+  e132(["unknown/low: effectIds.set()"])
+  f69 -->|L65| e132
+  f69 -->|L66| e120
+  f69 -->|L68| e120
+  f69 -->|L70| e120
+  f74 -->|L13| e24
+  f74 -->|L13| e59
+  e133(["unknown/low: FROM_EFFECT.test()"])
+  f74 -->|L17| e133
+  f74 -->|L18| e25
+  e134(["unknown/low: specifier.split( / ).at()"])
+  f74 -->|L18| e134
+  e135(["unknown/low: /^log(?:Trace|Debug|Info|Warning|Error|F()"])
+  f71 -->|L37| e135
+  f76 -->|L52| e85
+  f76 -->|L52| e28
+  e136(["unknown/low: modules.get()"])
+  f76 -->|L53| e136
+  e137(["unknown/low: MEMBERS[module]()"])
+  f73 -->|L62| e137
+  f73 -->|L68| e85
+  f73 -->|L70| e27
+  f72 -->|L78| e84
+  f72 -->|L83| e27
+  f72 -->|L83| e85
+  e138(["unknown/low: categories.get()"])
+  f80 -->|L10| e138
+  e139(["unknown/low: categories.set(fn,newSet()).get()"])
+  f80 -->|L10| e139
+  e140(["unknown/low: categories.set()"])
+  f80 -->|L10| e140
+  e141(["unknown/low: of(e.fn).add()"])
+  f79 -->|L11| e141
+  e142(["unknown/low: of(from).has()"])
+  f79 -->|L19| e142
+  e143(["unknown/low: of(from).add()"])
+  f79 -->|L24| e143
+  e144(["unknown/low: inherited.push()"])
+  f79 -->|L25| e144
+  f82 -->|L18| e126
+  e145(["unknown/low: reverse.get()"])
+  f81 -->|L27| e145
+  e146(["unknown/low: callers.push()"])
+  f81 -->|L28| e146
+  e147(["unknown/low: reverse.set()"])
+  f81 -->|L29| e147
+  e148(["unknown/low: queue.shift()"])
+  f81 -->|L36| e148
+  f81 -->|L37| e145
+  e149(["unknown/low: found.get()"])
+  f81 -->|L38| e149
+  e150(["unknown/low: existing.callSites.push()"])
+  f81 -->|L40| e150
+  e151(["unknown/low: found.set()"])
+  f81 -->|L44| e151
+  e152(["unknown/low: seen.has()"])
+  f81 -->|L45| e152
+  e153(["unknown/low: seen.add()"])
+  f81 -->|L46| e153
+  e154(["unknown/low: queue.push()"])
+  f81 -->|L47| e154
+  e155(["unknown/low: [...found.entries()].map(([id,value])=(()"])
+  f81 -->|L52| e155
+  e156(["unknown/low: found.entries()"])
+  f81 -->|L52| e156
+  e157(["unknown/low: [...newSet(value.callSites)].sort()"])
+  f81 -->|L53| e157
+  f81 -->|L54| e9
+  f81 -->|L54| e10
+  e158(["unknown/low: linked.edges.get()"])
+  f81 -->|L55| e158
+  f94 -->|L68| e44
+  e159(["console/high: console.log"])
+  f93 -->|L178| e159
+  f93 -->|L247| e159
+  e160(["unknown/low: /patch/i.test()"])
+  f95 -->|L32| e160
+  e161(["unknown/low: /^(?:pwd|ls|cat|head|tail|rg|grep|git\s+()"])
+  f95 -->|L38| e161
+  e162(["unknown/low: /\.(?:[cm]?[tj]sx?|json|ya?ml)$/.test()"])
+  f95 -->|L42| e162
+  f86 -->|L46| e160
+  f83 -->|L56| e46
+  e163(["unknown/low: Promise.resolve()"])
+  f83 -->|L65| e163
+  e164(["unknown/low: EdgeProject.use((project)=project.index()"])
+  f96 -->|L71| e164
+  e165(["unknown/low: EdgeProject.use()"])
+  f96 -->|L71| e165
+  f96 -->|L71| e51
+  f92 -->|L79| e164
+  f92 -->|L79| e165
+  f92 -->|L79| e51
+  e166(["unknown/low: pi.on()"])
+  f83 -->|L83| e166
+  e167(["unknown/low: baselines.clear()"])
+  f83 -->|L84| e167
+  f83 -->|L86| e48
+  f83 -->|L89| e166
+  f83 -->|L90| e167
+  e168(["unknown/low: runtime.runFork()"])
+  f83 -->|L92| e168
+  e169(["unknown/low: reindex(ctx.cwd).pipe()"])
+  f83 -->|L92| e169
+  f83 -->|L98| e166
+  f83 -->|L99| e47
+  e170(["unknown/low: (yield*EdgeProject).index()"])
+  f83 -->|L103| e170
+  e171(["unknown/low: baselines.set()"])
+  f83 -->|L104| e171
+  f83 -->|L112| e166
+  e172(["unknown/low: resultQueue.then()"])
+  f83 -->|L114| e172
+  f83 -->|L114| e47
+  e173(["unknown/low: baselines.get()"])
+  f83 -->|L116| e173
+  e174(["unknown/low: baselines.delete()"])
+  f83 -->|L117| e174
+  e175(["unknown/low: project.refresh()"])
+  f83 -->|L126| e175
+  f83 -->|L127| e51
+  e176(["unknown/low: baselines.keys()"])
+  f83 -->|L131| e176
+  f83 -->|L131| e171
+  f83 -->|L133| e52
+  f83 -->|L134| e52
+  e177(["unknown/low: oldGraph.get()"])
+  f83 -->|L138| e177
+  f83 -->|L145| e177
+  e178(["unknown/low: work.then()"])
+  f83 -->|L162| e178
+  f83 -->|L168| e166
+  f83 -->|L169| e174
+  e179(["unknown/low: pi.registerCommand()"])
+  f83 -->|L172| e179
+  e180(["unknown/low: ctx.ui.setWidget()"])
+  f93 -->|L177| e180
+  e181(["unknown/low: runtime.runPromise(Effect.gen(function*(()"])
+  f93 -->|L181| e181
+  f93 -->|L181| e47
+  f93 -->|L186| e56
+  f93 -->|L191| e55
+  f93 -->|L201| e52
+  f93 -->|L207| e54
+  e182(["unknown/low: graph.entries()"])
+  f93 -->|L216| e182
+  f93 -->|L224| e140
+  f93 -->|L224| e138
+  e183(["unknown/low: [...categories.entries()].sort()"])
+  f93 -->|L234| e183
+  e184(["unknown/low: categories.entries()"])
+  f93 -->|L234| e184
+  e185(["unknown/low: a.localeCompare()"])
+  f93 -->|L234| e185
+  f93 -->|L237| e120
+  f93 -->|L240| e120
+  f93 -->|L246| e180
+  e186(["unknown/low: pi.registerTool()"])
+  f83 -->|L253| e186
+  f88 -->|L273| e52
+  f91 -->|L277| e54
+  f88 -->|L295| e47
+  f83 -->|L299| e186
+  f88 -->|L309| e52
+  f88 -->|L333| e47
+  f83 -->|L338| e186
+  f88 -->|L348| e52
+  e187(["unknown/low:   .repeat()"])
+  f88 -->|L356| e187
+  f88 -->|L372| e47
+  f83 -->|L376| e186
+  f88 -->|L385| e55
+  e188(["unknown/low: [...newSet([...comparison.newViolations,()"])
+  f88 -->|L395| e188
+  f88 -->|L415| e47
+  f83 -->|L420| e186
+  f88 -->|L433| e52
+  f88 -->|L440| e47
+  e189(["unknown/low: stems.flatMap((stem)=SUFFIXES.map((s)=()"])
+  f104 -->|L14| e189
+  e190(["unknown/low: project.has()"])
+  f104 -->|L14| e190
+  f97 -->|L27| e152
+  f97 -->|L28| e153
+  e191(["unknown/low: project.get()"])
+  f97 -->|L29| e191
+  e192(["unknown/low: resolve()"])
+  f98 -->|L31| e192
+  e193(["unknown/low: exports.find()"])
+  f97 -->|L34| e193
+  e194(["unknown/low: join()"])
+  f105 -->|L46| e194
+  f105 -->|L50| e194
+  f102 -->|L75| e191
+  f102 -->|L76| e191
+  e195(["unknown/low: names.add()"])
+  f102 -->|L76| e195
+  f100 -->|L80| e117
+  e196(["unknown/low: calls.push()"])
+  f100 -->|L81| e196
+  e197(["unknown/low: facts.imports.find()"])
+  f100 -->|L83| e197
+  f100 -->|L85| e197
+  e198(["unknown/low: knownFunctions(found.file).has()"])
+  f100 -->|L91| e198
+  f100 -->|L92| e196
+  f100 -->|L93| e117
+  e199(["unknown/low: project.keys()"])
+  f100 -->|L96| e199
+  e200(["unknown/low: result.get()"])
+  f100 -->|L103| e200
+  e201(["unknown/low: found.push()"])
+  f100 -->|L104| e201
+  e202(["unknown/low: result.set()"])
+  f100 -->|L105| e202
+  f109 -->|L11| e24
+  f109 -->|L11| e59
+  f109 -->|L16| e26
+  e203(["unknown/low: ts.canHaveModifiers()"])
+  f107 -->|L23| e203
+  e204(["unknown/low: ts.getModifiers()"])
+  f107 -->|L23| e204
+  e205(["unknown/low: ts.isExportDeclaration()"])
+  f108 -->|L29| e205
+  f108 -->|L31| e59
+  e206(["unknown/low: ts.isNamedExports()"])
+  f108 -->|L33| e206
+  f108 -->|L39| e93
+  f108 -->|L44| e21
+  e207(["unknown/low: d.name.getText()"])
+  f108 -->|L45| e207
+  f108 -->|L46| e22
+  f108 -->|L46| e23
+  f108 -->|L48| e23
+  e208(["unknown/low: relativePath()"])
+  f111 -->|L48| e208
+  e209(["unknown/low: pattern.test()"])
+  f111 -->|L49| e209
+  e210(["unknown/low: violations.push()"])
+  f111 -->|L52| e210
+  e211(["unknown/low: violations.sort()"])
+  f111 -->|L66| e211
+  f111 -->|L67| e9
+  f111 -->|L67| e11
+  e212(["unknown/low: suppressions.find()"])
+  f110 -->|L83| e212
+  e213(["unknown/low: glob(rule.file).test()"])
+  f110 -->|L85| e213
+  e214(["unknown/low: suppressed.push()"])
+  f110 -->|L90| e214
+  e215(["unknown/low: active.push()"])
+  f110 -->|L91| e215
+  f120 -->|L23| e0
+  e216(["console/high: Effect.logWarning"])
+  f120 -->|L27| e216
+  f123 -->|L39| e0
+  e217(["fs/high: fs.readDirectory"])
+  f123 -->|L41| e217
+  e218(["fs/high: fs.stat"])
+  f123 -->|L44| e218
+  e219(["process/high: ChildProcessSpawner.ChildProcessSpawner"])
+  f114 -->|L57| e219
+  e220(["process/high: spawner.spawn"])
+  f114 -->|L59| e220
+  f121 -->|L105| e0
+  f121 -->|L114| e1
+  e221(["unknown/low: fs.readFileString()"])
+  f120 -->|L24| e221
+  e222(["unknown/low: /[\\/]package\.json$/.test()"])
+  f115 -->|L33| e222
+  e223(["unknown/low: /\.[cm]?[tj]sx?$/.test()"])
+  f116 -->|L35| e223
+  e224(["unknown/low: /\.d\.[cm]?ts$/.test()"])
+  f116 -->|L35| e224
+  e225(["unknown/low: SKIP.has()"])
+  f123 -->|L42| e225
+  e226(["unknown/low: fs.stat(full).pipe()"])
+  f123 -->|L44| e226
+  e227(["unknown/low: nested.flat()"])
+  f123 -->|L51| e227
+  e228(["unknown/low: handle.stdout.pipe()"])
+  f114 -->|L63| e228
+  f114 -->|L69| e225
+  e229(["unknown/low: gitFiles(cwd).pipe()"])
+  f119 -->|L75| e229
+  e230(["unknown/low: factsIn(cwd,file).pipe()"])
+  f117 -->|L84| e230
+  e231(["unknown/low: factsIn()"])
+  f117 -->|L84| e231
+  e232(["unknown/low: loaded.flat()"])
+  f118 -->|L87| e232
+  e233(["unknown/low: packages.flat()"])
+  f118 -->|L87| e233
+  e234(["unknown/low: FULL_REFRESH_FILENAMES.has()"])
+  f122 -->|L94| e234
+  e235(["unknown/low: file.split( / ).at()"])
+  f122 -->|L94| e235
+  e236(["unknown/low: files.delete()"])
+  f121 -->|L115| e236
+  e237(["unknown/low: files.has()"])
+  f121 -->|L118| e237
+  e238(["unknown/low: factsIn(cwd,absolute).pipe()"])
+  f121 -->|L119| e238
+  f121 -->|L119| e231
+  e239(["unknown/low: files.set()"])
+  f121 -->|L120| e239
+  f121 -->|L121| e236
+  f125 -->|L11| e28
+  e240(["unknown/low: (construct?CONSTRUCTORS:FUNCTIONS).has()"])
+  f125 -->|L11| e240
+  f125 -->|L12| e85
+  f125 -->|L13| e28
+  e241(["unknown/low: ROOTS.has()"])
+  f125 -->|L13| e241
+  e242(["unknown/low: METHODS.has()"])
+  f125 -->|L13| e242
+  f124 -->|L21| e24
+  f124 -->|L21| e59
+  e243(["unknown/low: /^effect(\/|$)/.test()"])
+  f124 -->|L23| e243
+  f124 -->|L23| e26
+  f126 -->|L31| e28
+  f126 -->|L32| e85
+  f126 -->|L32| e27
+  e244(["unknown/low: name.lastIndexOf()"])
+  f127 -->|L20| e244
+  e245(["unknown/low: graph.has()"])
+  f127 -->|L24| e245
+  f127 -->|L24| e54
+  f127 -->|L28| e54
+  f129 -->|L49| e152
+  e246(["unknown/low: newSet(seen).add()"])
+  f129 -->|L50| e246
+  f129 -->|L51| e54
+  e247(["unknown/low: visit()"])
+  f129 -->|L55| e247
+  f128 -->|L72| e54
+  e248(["unknown/low: unique.set()"])
+  f128 -->|L80| e248
+  e249(["unknown/low: unique.values()"])
+  f128 -->|L82| e249
+  e250(["unknown/low: target.replaceAll()"])
+  f131 -->|L27| e250
+  e251(["unknown/low: packages.find()"])
+  f132 -->|L50| e251
+  e252(["unknown/low: expect(comparison.baselineViolations).to()"])
+  f135 -->|L25| e252
+  e253(["unknown/low: expect(comparison.newViolations.map((ite()"])
+  f135 -->|L26| e253
+  e254(["unknown/low: test()"])
+  f135 -->|L17| e254
+  e255(["unknown/low: expect()"])
+  f135 -->|L25| e255
+  f135 -->|L26| e255
+  f138 -->|L10| e0
+  e256(["fs/high: fs.makeTempDirectoryScoped"])
+  f138 -->|L11| e256
+  f138 -->|L15| e5
+  f138 -->|L18| e5
+  f138 -->|L21| e217
+  f138 -->|L22| e2
+  f138 -->|L25| e5
+  f138 -->|L29| e217
+  f138 -->|L30| e2
+  f138 -->|L31| e5
+  f138 -->|L34| e5
+  f138 -->|L37| e5
+  f138 -->|L46| e0
+  f138 -->|L47| e256
+  f138 -->|L48| e5
+  f138 -->|L51| e1
+  f138 -->|L51| e4
+  f138 -->|L52| e5
+  f138 -->|L64| e0
+  f138 -->|L65| e256
+  f138 -->|L66| e5
+  f138 -->|L13| e231
+  e257(["unknown/low: expect((yield*run).map((e)=e.primitive)()"])
+  f138 -->|L16| e257
+  e258(["unknown/low: expect(stored.join()).toContain()"])
+  f138 -->|L24| e258
+  e259(["unknown/low: expect((yield*run)[0]?.primitive).toBe()"])
+  f138 -->|L32| e259
+  f138 -->|L35| e259
+  f138 -->|L38| e259
+  e260(["unknown/low: program.pipe()"])
+  f137 -->|L41| e260
+  f138 -->|L49| e231
+  e261(["unknown/low: expect((yield*run).map((edge)=edge.cate()"])
+  f138 -->|L50| e261
+  f138 -->|L55| e261
+  f137 -->|L58| e260
+  f139 -->|L67| e231
+  e262(["unknown/low: expect(yield*run).toEqual()"])
+  f138 -->|L70| e262
+  f137 -->|L73| e260
+  e263(["unknown/low: test.each([[ aconstructedfunction , expo()"])
+  f137 -->|L76| e263
+  e264(["unknown/low: test.each()"])
+  f137 -->|L76| e264
+  e265(["unknown/low: expect(edges.get( /a.ts )?.map((edge)=e()"])
+  f137 -->|L85| e265
+  e266(["unknown/low: edges.get()"])
+  f137 -->|L85| e266
+  f137 -->|L8| e254
+  f138 -->|L16| e255
+  f138 -->|L24| e255
+  f138 -->|L32| e255
+  f138 -->|L35| e255
+  f138 -->|L38| e255
+  f137 -->|L44| e254
+  f138 -->|L50| e255
+  f138 -->|L55| e255
+  f137 -->|L61| e254
+  f138 -->|L70| e255
+  f137 -->|L85| e255
+  e267(["fs/high: mkdtempSync"])
+  f141 -->|L11| e267
+  e268(["process/high: tmpdir"])
+  f141 -->|L11| e268
+  e269(["fs/high: mkdirSync"])
+  f141 -->|L14| e269
+  f141 -->|L15| e269
+  e270(["fs/high: writeFileSync"])
+  f141 -->|L16| e270
+  f141 -->|L19| e270
+  e271(["process/high: spawnSync"])
+  f141 -->|L20| e271
+  e272(["fs/high: rmSync"])
+  f141 -->|L22| e272
+  e273(["unknown/low: expect(manifest.keywords).toContain()"])
+  f140 -->|L27| e273
+  e274(["unknown/low: expect(cliCommand.subcommands.flatMap((g()"])
+  f140 -->|L31| e274
+  e275(["unknown/low: expect(result.stdout).toContain()"])
+  f140 -->|L42| e275
+  f140 -->|L43| e275
+  e276(["unknown/low: expect(result.status).toBe()"])
+  f140 -->|L44| e276
+  f140 -->|L50| e275
+  f140 -->|L51| e275
+  f140 -->|L52| e276
+  f141 -->|L11| e194
+  e277(["unknown/low: fileURLToPath()"])
+  f141 -->|L12| e277
+  f141 -->|L14| e194
+  f141 -->|L15| e194
+  f141 -->|L16| e194
+  f141 -->|L19| e194
+  f140 -->|L26| e254
+  f140 -->|L27| e255
+  f140 -->|L30| e254
+  f140 -->|L31| e255
+  f140 -->|L39| e254
+  f140 -->|L42| e255
+  f140 -->|L43| e255
+  f140 -->|L44| e255
+  f140 -->|L47| e254
+  f140 -->|L50| e255
+  f140 -->|L51| e255
+  f140 -->|L52| e255
+  e278(["fs/high: readFileSync"])
+  f142 -->|L243| e278
+  e279(["unknown/low: expect(names( exportconstadd=(a:number,b()"])
+  f142 -->|L8| e279
+  e280(["unknown/low: expect(names( functionf(xs:number[]){ret()"])
+  f142 -->|L12| e280
+  e281(["unknown/low: expect(names('import{readFileSyncasr}fro()"])
+  f142 -->|L16| e281
+  e282(["unknown/low: expect(names('importtype{Stats}from fs ;()"])
+  f142 -->|L17| e282
+  e283(["unknown/low: expect(inherited.map((edge)=edge.catego()"])
+  f142 -->|L24| e283
+  e284(["unknown/low: expect(findEdges( a.ts ,source).filter((()"])
+  f142 -->|L29| e284
+  e285(["unknown/low: expect(newEdges(before,after).map((edge)()"])
+  f142 -->|L35| e285
+  e286(["unknown/low: expect(newEdges(a,b)).toEqual()"])
+  f142 -->|L41| e286
+  e287(["unknown/low: expect(newEdges(findEdges( a.ts ,before)()"])
+  f142 -->|L47| e287
+  e288(["unknown/low: expect(names( constapi={get:()=fetch('/()"])
+  f142 -->|L51| e288
+  e289(["unknown/low: expect(findEdges( a.ts ,src).map((e)=e.()"])
+  f142 -->|L59| e289
+  e290(["unknown/low: expect(found.filter((edge)=edge.fn=== r()"])
+  f142 -->|L64| e290
+  e291(["unknown/low: expect(found.map((edge)=[edge.fn,edge.c()"])
+  f142 -->|L69| e291
+  e292(["unknown/low: expect(names(src).sort()).toEqual()"])
+  f142 -->|L74| e292
+  e293(["unknown/low: names(src).sort()"])
+  f142 -->|L74| e293
+  e294(["unknown/low: expect(found).toContain()"])
+  f142 -->|L87| e294
+  e295(["unknown/low: expect(names( classR{save(){fetch('/x');()"])
+  f142 -->|L91| e295
+  e296(["unknown/low: expect(names(src)).toEqual()"])
+  f142 -->|L96| e296
+  f142 -->|L101| e296
+  e297(["unknown/low: expect(findEdges( a.ts ,source).map((edg()"])
+  f142 -->|L106| e297
+  e298(["unknown/low: expect(names( functionfetch(){console.lo()"])
+  f142 -->|L110| e298
+  e299(["unknown/low: expect(names( construn=(fetch:()=number()"])
+  f142 -->|L114| e299
+  e300(["unknown/low: expect(found.map((edge)=edge.category))()"])
+  f142 -->|L119| e300
+  f142 -->|L124| e300
+  e301(["unknown/low: expect(findEdges( a.ts ,src).map((edge)=()"])
+  f142 -->|L129| e301
+  f142 -->|L134| e301
+  f142 -->|L139| e300
+  f142 -->|L146| e300
+  e302(["unknown/low: expect(found.find((edge)=edge.fn=== loa()"])
+  f142 -->|L151| e302
+  e303(["unknown/low: found.find()"])
+  f142 -->|L151| e303
+  e304(["unknown/low: expect(found.find((edge)=edge.fn=== run()"])
+  f142 -->|L152| e304
+  f142 -->|L152| e303
+  e305(["unknown/low: expect(found.find((edge)=edge.fn=== unk()"])
+  f142 -->|L153| e305
+  f142 -->|L153| e303
+  f142 -->|L158| e297
+  f142 -->|L163| e297
+  e306(["unknown/low: test.each([[ adynamicimport , async()={()"])
+  f142 -->|L169| e306
+  f142 -->|L169| e264
+  e307(["unknown/low: expect(concrete(`exportconstf=${body}`))()"])
+  f142 -->|L179| e307
+  e308(["unknown/low: expect(concrete( exportconstf=(require:(()"])
+  f142 -->|L183| e308
+  e309(["unknown/low: expect(concrete( exportconstf=()={const()"])
+  f142 -->|L184| e309
+  e310(["unknown/low: expect(concrete( functionrequire(name:st()"])
+  f142 -->|L185| e310
+  e311(["unknown/low: expect(concrete( constcp=require('child_()"])
+  f142 -->|L189| e311
+  f142 -->|L190| e309
+  e312(["unknown/low: test.each([[ Console , yield*Console.log()"])
+  f142 -->|L196| e312
+  f142 -->|L196| e264
+  e313(["unknown/low: expect(inEffect(body)).toContainEqual()"])
+  f142 -->|L206| e313
+  e314(["unknown/low: expect(concrete( import{ConsoleasOut}fro()"])
+  f142 -->|L210| e314
+  e315(["unknown/low: expect(concrete( import*asFSfrom'effect/()"])
+  f142 -->|L211| e315
+  e316(["unknown/low: expect(concrete( import*asEfrom'effect';()"])
+  f142 -->|L216| e316
+  e317(["unknown/low: expect(concrete( import{FileSystem}from'()"])
+  f142 -->|L221| e317
+  e318(["unknown/low: expect(inEffect( yield*FileSystem.FileSy()"])
+  f142 -->|L222| e318
+  e319(["unknown/low: expect(findEdges( a.ts ,source)).toEqual()"])
+  f142 -->|L227| e319
+  e320(["unknown/low: expect(concrete( import{Console}from'./m()"])
+  f142 -->|L231| e320
+  e321(["unknown/low: test.each([[ project.ts , readPackage , ()"])
+  f142 -->|L235| e321
+  f142 -->|L235| e264
+  e322(["unknown/low: expect(findEdges(name,source).filter((e)()"])
+  f142 -->|L244| e322
+  e323(["unknown/low: expect(concrete(source)).toEqual()"])
+  f142 -->|L250| e323
+  f142 -->|L255| e323
+  f142 -->|L7| e254
+  f142 -->|L8| e255
+  f142 -->|L11| e254
+  f142 -->|L12| e255
+  f142 -->|L15| e254
+  f142 -->|L16| e255
+  f142 -->|L17| e255
+  f142 -->|L20| e254
+  f142 -->|L24| e255
+  f142 -->|L27| e254
+  f142 -->|L29| e255
+  f142 -->|L32| e254
+  f142 -->|L35| e255
+  f142 -->|L38| e254
+  f142 -->|L41| e255
+  f142 -->|L44| e254
+  f142 -->|L47| e255
+  f142 -->|L50| e254
+  f142 -->|L51| e255
+  f142 -->|L57| e254
+  f142 -->|L59| e255
+  f142 -->|L62| e254
+  f142 -->|L64| e255
+  f142 -->|L67| e254
+  f142 -->|L69| e255
+  f142 -->|L72| e254
+  f142 -->|L74| e255
+  f142 -->|L77| e254
+  f142 -->|L87| e255
+  f142 -->|L90| e254
+  f142 -->|L91| e255
+  f142 -->|L94| e254
+  f142 -->|L96| e255
+  f142 -->|L99| e254
+  f142 -->|L101| e255
+  f142 -->|L104| e254
+  f142 -->|L106| e255
+  f142 -->|L109| e254
+  f142 -->|L110| e255
+  f142 -->|L114| e255
+  f142 -->|L117| e254
+  f142 -->|L119| e255
+  f142 -->|L122| e254
+  f142 -->|L124| e255
+  f142 -->|L127| e254
+  f142 -->|L129| e255
+  f142 -->|L132| e254
+  f142 -->|L134| e255
+  f142 -->|L137| e254
+  f142 -->|L139| e255
+  f142 -->|L142| e254
+  f142 -->|L146| e255
+  f142 -->|L149| e254
+  f142 -->|L151| e255
+  f142 -->|L152| e255
+  f142 -->|L153| e255
+  f142 -->|L156| e254
+  f142 -->|L158| e255
+  f142 -->|L161| e254
+  f142 -->|L163| e255
+  f142 -->|L179| e255
+  f142 -->|L182| e254
+  f142 -->|L183| e255
+  f142 -->|L184| e255
+  f142 -->|L185| e255
+  f142 -->|L188| e254
+  f142 -->|L189| e255
+  f142 -->|L190| e255
+  f142 -->|L206| e255
+  f142 -->|L209| e254
+  f142 -->|L210| e255
+  f142 -->|L211| e255
+  f142 -->|L215| e254
+  f142 -->|L216| e255
+  f142 -->|L220| e254
+  f142 -->|L221| e255
+  f142 -->|L222| e255
+  f142 -->|L225| e254
+  f142 -->|L227| e255
+  f142 -->|L230| e254
+  f142 -->|L231| e255
+  f142 -->|L244| e255
+  f142 -->|L248| e254
+  f142 -->|L250| e255
+  f142 -->|L253| e254
+  f142 -->|L255| e255
+  f148 -->|L118| e0
+  f148 -->|L119| e256
+  f148 -->|L120| e4
+  f148 -->|L121| e5
+  f148 -->|L124| e4
+  f148 -->|L125| e5
+  f148 -->|L126| e5
+  e324(["fs/high: readFile"])
+  f146 -->|L171| e324
+  e325(["unknown/low: extension()"])
+  f149 -->|L26| e325
+  e326(["unknown/low: expect(notes).toContain()"])
+  f146 -->|L44| e326
+  f146 -->|L45| e326
+  f146 -->|L46| e326
+  f146 -->|L47| e326
+  f146 -->|L48| e326
+  e327(["unknown/low: expect(notes).not.toContain()"])
+  f146 -->|L49| e327
+  e328(["unknown/low: expect(empty).toContain()"])
+  f146 -->|L54| e328
+  f146 -->|L55| e328
+  e329(["unknown/low: expect(shell).toContain()"])
+  f146 -->|L58| e329
+  f146 -->|L64| e326
+  f146 -->|L65| e326
+  f146 -->|L66| e326
+  e330(["unknown/low: expect(notes.indexOf( Pure/corecandidate()"])
+  f146 -->|L67| e330
+  f146 -->|L74| e326
+  f146 -->|L75| e326
+  f146 -->|L80| e326
+  f146 -->|L81| e327
+  f146 -->|L82| e327
+  f146 -->|L87| e326
+  f146 -->|L88| e327
+  f146 -->|L89| e327
+  e331(["unknown/low: expect(mixed).toContain()"])
+  f146 -->|L92| e331
+  e332(["unknown/low: expect(mixed).not.toContain()"])
+  f146 -->|L93| e332
+  f146 -->|L94| e332
+  e333(["unknown/low: expect(Object.keys(tools)).toEqual()"])
+  f146 -->|L99| e333
+  e334(["unknown/low: expect(tools.find_edges.promptSnippet).t()"])
+  f146 -->|L100| e334
+  e335(["unknown/low: expect(guidelines).toContain()"])
+  f146 -->|L102| e335
+  f146 -->|L103| e335
+  f146 -->|L104| e335
+  f146 -->|L105| e335
+  f146 -->|L106| e335
+  e336(["unknown/low: expect(tools.find_edges.description).toC()"])
+  f146 -->|L107| e336
+  f146 -->|L108| e336
+  e337(["unknown/low: expect(tools.trace_effect.description).t()"])
+  f146 -->|L109| e337
+  e338(["unknown/low: expect(tools.impact_analysis.description()"])
+  f146 -->|L110| e338
+  e339(["unknown/low: expect(tools.check_boundaries.descriptio()"])
+  f146 -->|L111| e339
+  e340(["unknown/low: expect(tools.export_graph.description).t()"])
+  f146 -->|L112| e340
+  e341(["unknown/low: (tools.find_edgesasTextTool).execute()"])
+  f148 -->|L128| e341
+  e342(["unknown/low: expect(text).toContain()"])
+  f148 -->|L130| e342
+  f148 -->|L131| e342
+  f148 -->|L132| e342
+  f148 -->|L133| e342
+  e343(["unknown/low: (tools.trace_effectasTextTool).execute()"])
+  f148 -->|L135| e343
+  e344(["unknown/low: expect(traced.content[0].text).not.toCon()"])
+  f148 -->|L136| e344
+  e345(["unknown/low: expect(traced.content[0].text).toContain()"])
+  f148 -->|L137| e345
+  e346(["unknown/low: (tools.check_boundariesasTextTool).execu()"])
+  f148 -->|L139| e346
+  e347(["unknown/low: expect(boundaries.content[0].text).toCon()"])
+  f148 -->|L140| e347
+  f148 -->|L141| e347
+  f148 -->|L142| e347
+  f146 -->|L144| e260
+  e348(["unknown/low: handlers.session_shutdown()"])
+  f146 -->|L145| e348
+  e349(["unknown/low: expect(handlers.before_agent_start).toBe()"])
+  f146 -->|L151| e349
+  f146 -->|L152| e348
+  f146 -->|L158| e336
+  f146 -->|L159| e336
+  f146 -->|L160| e335
+  f146 -->|L161| e335
+  f146 -->|L162| e335
+  f146 -->|L163| e337
+  f146 -->|L164| e338
+  f146 -->|L165| e340
+  e350(["unknown/low: expect(tools.export_graph.promptGuidelin()"])
+  f146 -->|L166| e350
+  e351(["unknown/low: expect(skill).toContain()"])
+  f146 -->|L172| e351
+  f146 -->|L173| e351
+  f146 -->|L174| e351
+  f146 -->|L175| e351
+  f146 -->|L176| e351
+  f146 -->|L34| e254
+  f146 -->|L44| e255
+  f146 -->|L45| e255
+  f146 -->|L46| e255
+  f146 -->|L47| e255
+  f146 -->|L48| e255
+  f146 -->|L49| e255
+  f146 -->|L52| e254
+  f146 -->|L54| e255
+  f146 -->|L55| e255
+  f146 -->|L58| e255
+  f146 -->|L61| e254
+  f146 -->|L64| e255
+  f146 -->|L65| e255
+  f146 -->|L66| e255
+  f146 -->|L67| e255
+  f146 -->|L72| e254
+  f146 -->|L74| e255
+  f146 -->|L75| e255
+  f146 -->|L78| e254
+  f146 -->|L80| e255
+  f146 -->|L81| e255
+  f146 -->|L82| e255
+  f146 -->|L85| e254
+  f146 -->|L87| e255
+  f146 -->|L88| e255
+  f146 -->|L89| e255
+  f146 -->|L92| e255
+  f146 -->|L93| e255
+  f146 -->|L94| e255
+  f146 -->|L97| e254
+  f146 -->|L99| e255
+  f146 -->|L100| e255
+  f146 -->|L102| e255
+  f146 -->|L103| e255
+  f146 -->|L104| e255
+  f146 -->|L105| e255
+  f146 -->|L106| e255
+  f146 -->|L107| e255
+  f146 -->|L108| e255
+  f146 -->|L109| e255
+  f146 -->|L110| e255
+  f146 -->|L111| e255
+  f146 -->|L112| e255
+  f146 -->|L115| e254
+  f148 -->|L130| e255
+  f148 -->|L131| e255
+  f148 -->|L132| e255
+  f148 -->|L133| e255
+  f148 -->|L136| e255
+  f148 -->|L137| e255
+  f148 -->|L140| e255
+  f148 -->|L141| e255
+  f148 -->|L142| e255
+  f146 -->|L148| e254
+  f146 -->|L151| e255
+  f146 -->|L155| e254
+  f146 -->|L158| e255
+  f146 -->|L159| e255
+  f146 -->|L160| e255
+  f146 -->|L161| e255
+  f146 -->|L162| e255
+  f146 -->|L163| e255
+  f146 -->|L164| e255
+  f146 -->|L165| e255
+  f146 -->|L166| e255
+  f146 -->|L169| e254
+  f146 -->|L172| e255
+  f146 -->|L173| e255
+  f146 -->|L174| e255
+  f146 -->|L175| e255
+  f146 -->|L176| e255
+  e352(["unknown/low: path.resolve()"])
+  f150 -->|L15| e352
+  e353(["unknown/low: path.dirname()"])
+  f150 -->|L15| e353
+  e354(["unknown/low: expect(mermaid).toContain()"])
+  f150 -->|L17| e354
+  f150 -->|L18| e354
+  f150 -->|L19| e354
+  f150 -->|L20| e354
+  f150 -->|L21| e354
+  f150 -->|L7| e254
+  f150 -->|L17| e255
+  f150 -->|L18| e255
+  f150 -->|L19| e255
+  f150 -->|L20| e255
+  f150 -->|L21| e255
+  f151 -->|L17| e352
+  f151 -->|L17| e353
+  e355(["unknown/low: expect(result.callers).toEqual()"])
+  f151 -->|L19| e355
+  f151 -->|L28| e352
+  f151 -->|L28| e353
+  e356(["unknown/low: expect(result.effects.some((edge)=edge.()"])
+  f151 -->|L30| e356
+  e357(["unknown/low: expect(result.callers.map((caller)=call()"])
+  f151 -->|L31| e357
+  f151 -->|L7| e254
+  f151 -->|L19| e255
+  f151 -->|L25| e254
+  f151 -->|L30| e255
+  f151 -->|L31| e255
+  f153 -->|L39| e0
+  f153 -->|L40| e256
+  f153 -->|L41| e5
+  f153 -->|L42| e5
+  f153 -->|L45| e5
+  f153 -->|L59| e0
+  f153 -->|L60| e256
+  f153 -->|L63| e5
+  f153 -->|L77| e0
+  f153 -->|L78| e256
+  f153 -->|L82| e5
+  f153 -->|L98| e0
+  f153 -->|L99| e256
+  f153 -->|L100| e5
+  f153 -->|L123| e0
+  f153 -->|L124| e256
+  f153 -->|L125| e5
+  f153 -->|L126| e5
+  f152 -->|L11| e325
+  e358(["unknown/low: handlers.tool_call()"])
+  f152 -->|L15| e358
+  e359(["unknown/low: expect(awaithandlers.tool_result(call,{c()"])
+  f152 -->|L16| e359
+  e360(["unknown/low: handlers.tool_result()"])
+  f152 -->|L16| e360
+  e361(["unknown/low: tool.execute()"])
+  f152 -->|L17| e361
+  e362(["unknown/low: expect(result.content[0].text).toContain()"])
+  f152 -->|L18| e362
+  e363(["unknown/low: expect(tool.parameters.properties.paths.()"])
+  f152 -->|L19| e363
+  e364(["unknown/low: commands.edges.handler()"])
+  f152 -->|L21| e364
+  e365(["unknown/low: widgets.push()"])
+  f155 -->|L22| e365
+  e366(["unknown/low: expect(widgets[0]?.join(  )).toContain()"])
+  f152 -->|L24| e366
+  f152 -->|L25| e366
+  f152 -->|L26| e364
+  f155 -->|L27| e365
+  e367(["unknown/low: expect(widgets[1]).toBeUndefined()"])
+  f152 -->|L29| e367
+  f152 -->|L30| e348
+  f152 -->|L36| e325
+  f153 -->|L44| e358
+  f153 -->|L46| e360
+  e368(["unknown/low: expect(warning.content[0].text).toContai()"])
+  f153 -->|L47| e368
+  f153 -->|L48| e361
+  e369(["unknown/low: expect(found.content[0].text.split( \n )()"])
+  f153 -->|L49| e369
+  f152 -->|L51| e260
+  f152 -->|L52| e348
+  f152 -->|L57| e325
+  f153 -->|L62| e358
+  f153 -->|L64| e360
+  f153 -->|L65| e368
+  f153 -->|L66| e368
+  e370(["unknown/low: handlers.tool_execution_end()"])
+  f153 -->|L67| e370
+  f153 -->|L68| e348
+  f152 -->|L70| e260
+  f152 -->|L75| e325
+  f153 -->|L80| e358
+  f153 -->|L81| e370
+  e371(["unknown/low: expect(yield*Effect.promise(()=handlers()"])
+  f153 -->|L83| e371
+  f153 -->|L83| e360
+  f153 -->|L84| e348
+  f152 -->|L86| e260
+  f152 -->|L92| e325
+  f154 -->|L103| e365
+  f153 -->|L105| e364
+  f153 -->|L106| e366
+  f153 -->|L107| e364
+  e372(["unknown/low: expect(widgets[1]?.join(  )).toContain()"])
+  f153 -->|L108| e372
+  f152 -->|L110| e260
+  f152 -->|L111| e348
+  f152 -->|L117| e325
+  e373(["unknown/low: tools.trace_effect.execute()"])
+  f153 -->|L128| e373
+  f153 -->|L130| e362
+  f153 -->|L131| e362
+  f153 -->|L132| e362
+  f153 -->|L133| e362
+  e374(["unknown/low: expect(result.details.traces).toHaveLeng()"])
+  f153 -->|L134| e374
+  f152 -->|L136| e260
+  f152 -->|L137| e348
+  f152 -->|L7| e254
+  f152 -->|L13| e277
+  f152 -->|L16| e255
+  f152 -->|L18| e255
+  f152 -->|L19| e255
+  f152 -->|L24| e255
+  f152 -->|L25| e255
+  f152 -->|L29| e255
+  f152 -->|L33| e254
+  f153 -->|L47| e255
+  f153 -->|L49| e255
+  f152 -->|L55| e254
+  f153 -->|L65| e255
+  f153 -->|L66| e255
+  f152 -->|L73| e254
+  f153 -->|L83| e255
+  f152 -->|L89| e254
+  f153 -->|L106| e255
+  f153 -->|L108| e255
+  f152 -->|L114| e254
+  f153 -->|L130| e255
+  f153 -->|L131| e255
+  f153 -->|L132| e255
+  f153 -->|L133| e255
+  f153 -->|L134| e255
+  e375(["unknown/low: posix.dirname()"])
+  f157 -->|L8| e375
+  f157 -->|L9| e54
+  e376(["unknown/low: test.each([[ namedre-exportwithrename , ()"])
+  f156 -->|L14| e376
+  f156 -->|L14| e264
+  e377(["unknown/low: barrel.replaceAll()"])
+  f156 -->|L21| e377
+  e378(["unknown/low: expect(found).toHaveLength()"])
+  f156 -->|L25| e378
+  e379(["unknown/low: expect(found[0]).toContain()"])
+  f156 -->|L26| e379
+  e380(["unknown/low: expect(found).toEqual()"])
+  f156 -->|L31| e380
+  e381(["unknown/low: test.each([[ exportspointingatdist ,{exp()"])
+  f156 -->|L34| e381
+  f156 -->|L34| e264
+  f156 -->|L46| e375
+  e382(["unknown/low: expect(graph.get( /packages/app/app.ts )()"])
+  f156 -->|L47| e382
+  f156 -->|L47| e54
+  f156 -->|L61| e375
+  e383(["unknown/low: expect(graph.get( /a.ts )?.filter((edge)()"])
+  f156 -->|L62| e383
+  f156 -->|L62| e54
+  e384(["unknown/low: expect(facts.pending).toEqual()"])
+  f156 -->|L68| e384
+  f156 -->|L25| e255
+  f156 -->|L26| e255
+  f156 -->|L29| e254
+  f156 -->|L31| e255
+  f156 -->|L47| e255
+  f156 -->|L50| e254
+  f156 -->|L62| e255
+  f156 -->|L66| e254
+  f156 -->|L68| e255
+  e385(["unknown/low: expect(violations).toHaveLength()"])
+  f158 -->|L22| e385
+  e386(["unknown/low: expect(violations[0]?.file).toBe()"])
+  f158 -->|L23| e386
+  e387(["unknown/low: expect(violations[0]?.confidence).toBe()"])
+  f158 -->|L24| e387
+  e388(["unknown/low: expect(formatBoundaryViolations(violatio()"])
+  f158 -->|L25| e388
+  e389(["unknown/low: expect(result.active.map((v)=v.fn)).toE()"])
+  f158 -->|L45| e389
+  e390(["unknown/low: expect(result.suppressed[0]?.reason).toB()"])
+  f158 -->|L46| e390
+  e391(["unknown/low: expect(formatBoundaryViolations(result.a()"])
+  f158 -->|L47| e391
+  f158 -->|L4| e254
+  f158 -->|L22| e255
+  f158 -->|L23| e255
+  f158 -->|L24| e255
+  f158 -->|L25| e255
+  f158 -->|L28| e254
+  f158 -->|L45| e255
+  f158 -->|L46| e255
+  f158 -->|L47| e255
+  f161 -->|L12| e0
+  f161 -->|L14| e219
+  f161 -->|L15| e256
+  f161 -->|L16| e4
+  f161 -->|L17| e4
+  f161 -->|L18| e5
+  f161 -->|L19| e5
+  f161 -->|L20| e5
+  e392(["process/high: spawner.exitCode"])
+  f161 -->|L24| e392
+  f161 -->|L32| e0
+  f161 -->|L34| e219
+  f161 -->|L35| e256
+  f161 -->|L36| e392
+  f161 -->|L37| e4
+  f161 -->|L38| e5
+  f161 -->|L39| e5
+  f161 -->|L40| e5
+  f161 -->|L55| e0
+  f161 -->|L56| e219
+  f161 -->|L57| e256
+  f161 -->|L58| e392
+  f161 -->|L59| e4
+  f161 -->|L60| e5
+  f161 -->|L61| e5
+  f161 -->|L62| e5
+  f161 -->|L66| e5
+  e393(["unknown/low: [...p.files.keys()].map((f)=path.relati()"])
+  f162 -->|L21| e393
+  e394(["unknown/low: p.files.keys()"])
+  f162 -->|L21| e394
+  e395(["unknown/low: expect(yield*list).toEqual()"])
+  f161 -->|L23| e395
+  f161 -->|L25| e395
+  f159 -->|L27| e260
+  e396(["unknown/low: expect(previous.files.size).toBe()"])
+  f161 -->|L43| e396
+  e397(["unknown/low: expect([...refreshed.files.keys()].sort(()"])
+  f161 -->|L47| e397
+  e398(["unknown/low: [...refreshed.files.keys()].sort()"])
+  f161 -->|L47| e398
+  e399(["unknown/low: refreshed.files.keys()"])
+  f161 -->|L47| e399
+  e400(["unknown/low: [...rebuilt.files.keys()].sort()"])
+  f161 -->|L47| e400
+  e401(["unknown/low: rebuilt.files.keys()"])
+  f161 -->|L47| e401
+  e402(["unknown/low: expect(path.relative(cwd,[...refreshed.f()"])
+  f161 -->|L48| e402
+  f161 -->|L48| e399
+  f159 -->|L50| e260
+  f161 -->|L65| e396
+  e403(["unknown/low: expect(refreshed.files.size).toBe()"])
+  f161 -->|L70| e403
+  f161 -->|L71| e397
+  f161 -->|L71| e398
+  f161 -->|L71| e399
+  f161 -->|L71| e400
+  f161 -->|L71| e401
+  f159 -->|L73| e260
+  f159 -->|L10| e254
+  f161 -->|L23| e255
+  f161 -->|L25| e255
+  f159 -->|L30| e254
+  f161 -->|L43| e255
+  f161 -->|L47| e255
+  f161 -->|L48| e255
+  f159 -->|L53| e254
+  f161 -->|L65| e255
+  f161 -->|L70| e255
+  f161 -->|L71| e255
+  f163 -->|L15| e352
+  f163 -->|L15| e353
+  e404(["unknown/low: expect(traces).toHaveLength()"])
+  f163 -->|L17| e404
+  e405(["unknown/low: expect(traces[0]).toMatchObject()"])
+  f163 -->|L18| e405
+  f163 -->|L31| e352
+  f163 -->|L31| e353
+  e406(["unknown/low: expect(traceEffects(graph,file, missing ()"])
+  f163 -->|L32| e406
+  e407(["unknown/low: expect(traceEffects(graph,file, run , co()"])
+  f163 -->|L33| e407
+  f163 -->|L7| e254
+  f163 -->|L17| e255
+  f163 -->|L18| e255
+  f163 -->|L28| e254
+  f163 -->|L32| e255
+  f163 -->|L33| e255
