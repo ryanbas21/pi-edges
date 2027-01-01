@@ -125,8 +125,11 @@ export const resolveBinding = (name: string, from: ts.Node): BindingResolution =
       }
     }
 
-    if (ts.isFunctionLike(scope) && "body" in scope && scope.body) {
-      const declaration = hoistedVar(scope.body, semanticName);
+    const varScope = ts.isFunctionLike(scope) && "body" in scope
+      ? scope.body
+      : ts.isSourceFile(scope) || ts.isModuleBlock(scope) ? scope : undefined;
+    if (varScope) {
+      const declaration = hoistedVar(varScope, semanticName);
       if (declaration) {
         return declaration.initializer
           ? { _tag: "Initializer", name: semanticName, declaration, expression: declaration.initializer }
