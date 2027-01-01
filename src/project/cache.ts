@@ -57,12 +57,9 @@ const decodeStoredFacts = (facts: StoredFacts): Facts => ({
 
 const encodeStoredFacts = (facts: Facts): StoredFacts => ({
   ...facts,
-  imports: facts.imports.map((item) => ({
-    ...item,
-    local: String(item.local),
-    imported: String(item.imported),
-    specifier: String(item.specifier),
-  })),
+  imports: facts.imports.map((item) => item._tag === "NamedImport"
+    ? { ...item, local: String(item.local), imported: String(item.imported), specifier: String(item.specifier) }
+    : { ...item, local: String(item.local), specifier: String(item.specifier) }),
   exports: facts.exports.map((item) => {
     switch (item._tag) {
       case "LocalExport":
