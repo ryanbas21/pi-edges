@@ -50,11 +50,6 @@ export type ProjectConfig = Readonly<{
   suppressions: ReadonlyArray<BoundarySuppression>;
 }>;
 
-export type ConfigRead =
-  | Readonly<{ _tag: "Missing" }>
-  | Readonly<{ _tag: "Invalid"; path: string; reason: string }>
-  | Readonly<{ _tag: "Valid"; config: ProjectConfig }>;
-
 const defaults = (decoded: typeof ConfigDocument.Type): ProjectConfig => ({
   enabled: decoded.enabled ?? true,
   effects: decoded.effects ?? [],
@@ -62,31 +57,28 @@ const defaults = (decoded: typeof ConfigDocument.Type): ProjectConfig => ({
   suppressions: decoded.suppressions ?? [],
 });
 
-/** Read and decode the project file exactly once; malformed input stays explicit. */
-export const readProjectConfig = (cwd: string): Effect.Effect<ConfigRead, PlatformError, FileSystem.FileSystem | Path.Path> =>
+/**
+ * Read and decode the project file once. Absence is represented as undefined;
+ * malformed content fails with the schema's ParseError and is never defaulted.
+ */
+export const readProjectConfig = (cwd: string) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const configPath = path.join(cwd, ".pi", "edges.json");
-    if (!(yield* fs.exists(configPath))) return { _tag: "Missing" } as const;
+    if (!(yield* fs.exists(configPath))) return undefined;
     const raw = yield* fs.readFileString(configPath);
-    return yield* Schema.decodeUnknownEffect(ConfigJson)(raw).pipe(
-      Effect.map((decoded) => ({ _tag: "Valid", config: defaults(decoded) }) as const),
-      Effect.catch((error) => Effect.logWarning(
-        `[pi-edges] invalid project config ${configPath}: ${String(error)}`,
-      ).pipe(Effect.as({ _tag: "Invalid", path: configPath, reason: String(error) } as const))),
-    );
+    return defaults(yield* Schema.decodeUnknownEffect(ConfigJson)(raw));
   });
 
-export type ConfigState = "missing" | "disabled" | "empty" | "configured" | "invalid";
+export type ConfigState = "missing" | "disabled" | "empty" | "configured";
 
 /** Derive onboarding state from the same full decoder used by policy evaluation. */
-export const configState = (cwd: string): Effect.Effect<ConfigState, PlatformError, FileSystem.FileSystem | Path.Path> =>
-  Effect.map(readProjectConfig(cwd), (read): ConfigState => {
-    if (read._tag === "Missing") return "missing";
-    if (read._tag === "Invalid") return "invalid";
-    if (!read.config.enabled) return "disabled";
-    return read.config.boundaries.length + read.config.effects.length > 0 ? "configured" : "empty";
+export const configState = (cwd: string) =>
+  Effect.map(readProjectConfig(cwd), (config): ConfigState => {
+    if (config === undefined) return "missing";
+    if (!config.enabled) return "disabled";
+    return config.boundaries.length + config.effects.length > 0 ? "configured" : "empty";
   });
 
 /** Persist an explicit opt-out for this project. */
