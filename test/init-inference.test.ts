@@ -48,6 +48,7 @@ test("existing inferred filename conventions are unchanged", () => {
     "src/domain/decode.utilities.ts": "export const decode = (s: string) => document.createElement('div');",
     "src/state/session.store.ts": "export const write = () => localStorage.setItem('a', 'b');",
     "src/http/journey.effects.ts": "export const get = () => fetch('/x');",
+    "src/lib/client.ts": "export const request = (url: string) => fetch(url);",
     "src/domain/model.interfaces.ts": "export interface Model { readonly id: string }",
     "src/config/read.config.ts": "export const read = () => process.env.HOME;",
     "src/plain/other.ts": "export const n = 1;",
