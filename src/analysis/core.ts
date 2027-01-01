@@ -137,10 +137,11 @@ const bindingHas = (binding: ts.BindingName, name: string): boolean => {
 };
 
 const isShadowed = (name: string, node: ts.Node): boolean =>
-  resolveBinding(name, node)._tag !== "Unbound";
+  name.length > 0 && resolveBinding(name, node)._tag !== "Unbound";
 
 // An imported identifier is the binding being analyzed, not a local shadow of itself.
 const shadowsImported = (name: string, node: ts.Node): boolean => {
+  if (name.length === 0) return false;
   const binding = resolveBinding(name, node);
   return binding._tag !== "Unbound" && !(binding._tag === "Declared" && binding.kind === "import");
 };
