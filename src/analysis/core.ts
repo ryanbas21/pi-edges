@@ -1,0 +1,374 @@
+import ts from "typescript";
+import { asBindingName, asModuleSpecifier, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../domain/bindings.js";
+import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../domain/effect-library.js";
+import { taint } from "../domain/graph.js";
+import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../domain/edge.js";
+import { type Export, type Import, namedExports, namedImports } from "../domain/modules.js";
+import { effectImports, isPure, rootName } from "../domain/pure.js";
+
+export * from "../domain/edge.js";
+
+export interface EffectRule {
+  readonly module: ModuleSpecifier;
+  readonly imports?: ReadonlyArray<BindingName>;
+  readonly category: EffectCategory;
+}
+
+export interface EffectRuleInput {
+  readonly module: string;
+  readonly imports?: ReadonlyArray<string>;
+  readonly category: EffectCategory;
+}
+
+/** Decode user/config rule strings once before syntax analysis. */
+export const effectRule = ({ module, imports, category }: EffectRuleInput): EffectRule => ({
+  module: asModuleSpecifier(module),
+  ...(imports === undefined ? {} : { imports: imports.map(asBindingName) }),
+  category,
+});
+
+// How a name must be used to count: call `x()`, member `a.b`, any `root.*`,
+// argument-less `new X()`, or anything imported from a module.
+type Use = "call" | "member" | "root" | "construct" | "module";
+
+const rules = (use: Use, category: EffectCategory, ...names: string[]) =>
+  names.map((name) => [`${use}:${name}`, category] as const);
+
+const RULES: ReadonlyMap<string, EffectCategory> = new Map([
+  ...rules("call", "network", "fetch"),
+  ...rules("call", "timer", "setTimeout", "setInterval", "queueMicrotask"),
+  ...rules("member", "clock", "Date.now", "performance.now"),
+  ...rules("member", "random", "Math.random", "crypto.randomUUID", "crypto.getRandomValues"),
+  ...rules("member", "process", "process.env", "process.exit", "process.cwd", "process.chdir", "process.argv", "process.kill", "process.exitCode", "process.stdin"),
+  ...rules("member", "console", "process.stdout", "process.stderr"),
+  ...rules("root", "console", "console"),
+  ...rules("root", "storage", "localStorage", "sessionStorage", "indexedDB"),
+  ...rules("root", "dom", "document", "navigator", "location"),
+  ...rules("construct", "clock", "Date"),
+  ...rules("module", "fs", "fs", "fs/promises"),
+  ...rules("module", "process", "child_process", "os", "worker_threads", "readline"),
+  ...rules("module", "timer", "timers", "timers/promises"),
+  ...rules("module", "random", "crypto"),
+  ...rules("module", "network", "net", "http", "https", "dns", "tls", "undici", "axios", "got", "ky", "node-fetch", "cross-fetch", "graphql-request", "superagent", "@apollo/client"),
+  ...rules("module", "storage", "@prisma/client", "pg", "postgres", "mysql2", "mysql", "mongodb", "mongoose", "ioredis", "redis", "better-sqlite3", "sqlite3", "@elastic/elasticsearch"),
+  ...rules("construct", "network", "WebSocket", "XMLHttpRequest", "EventSource"),
+]);
+
+type Imports = ReadonlyMap<BindingName, EffectCategory>;
+
+// The rule covering a module, and the custom rule's export allowlist if it has one.
+const moduleRule = (specifier: ModuleSpecifier, registry: ReadonlyArray<EffectRule>) => {
+  const custom = registry.find((rule) => rule.module === specifier);
+  const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ??
+    (specifier.startsWith("@aws-sdk/client-") || specifier.startsWith("@google-cloud/") ? "network" : undefined) ??
+    custom?.category;
+  return category && {
+    category,
+    allows: (name: BindingName) => custom?.imports === undefined || custom.imports.includes(name),
+  };
+};
+
+// Values that carry effects: `require("fs")`, `await import("fs")` and Effect services.
+const effectSource = (registry: ReadonlyArray<EffectRule>, modules: EffectModules): Source => (expression) => {
+  const specifier = loadedModule(expression);
+  return specifier === undefined
+    ? serviceCategory(expression, modules)
+    : moduleRule(specifier, registry)?.category;
+};
+
+const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
+  const names = new Map<BindingName, EffectCategory>();
+  for (const s of file.statements) {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
+    const clause = s.importClause;
+    if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+    const rule = moduleRule(asModuleSpecifier(s.moduleSpecifier.text), registry);
+    if (!rule) continue;
+    const { category, allows } = rule;
+    if (clause.name && allows(asBindingName("default"))) names.set(asBindingName(clause.name.text), category);
+    const bindings = clause.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings) && allows(asBindingName("*"))) names.set(asBindingName(bindings.name.text), category);
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        const importedName = (element.propertyName ?? element.name).text;
+        if (!element.isTypeOnly && allows(asBindingName(importedName))) names.set(asBindingName(element.name.text), category);
+      }
+    }
+  }
+  return names;
+};
+
+// The name a node adds to the scope path. Anonymous callbacks add none,
+// so their effects count toward the enclosing function.
+const scopeName = (node: ts.Node, file: ts.SourceFile): string | undefined => {
+  const scopes = ts.isFunctionLike(node) || ts.isClassLike(node);
+  if (!scopes && !ts.isObjectLiteralExpression(node)) return undefined;
+  if (ts.isConstructorDeclaration(node)) return "constructor";
+  if ((ts.isFunctionLike(node) || ts.isClassLike(node)) && node.name) return node.name.getText(file);
+  // `const x = Effect.gen(function* () {})` names the generator `x`.
+  let p: ts.Node = node.parent;
+  if (ts.isCallExpression(p) && effectImports(file).has(rootName(p.expression) ?? "")) {
+    while (ts.isCallExpression(p)) p = p.parent;
+  }
+  return ts.isVariableDeclaration(p) || ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p)
+    ? p.name.getText(file)
+    : undefined;
+};
+
+interface Visit { node: ts.Node; scope: ReadonlyArray<string> }
+
+// Every value-level node with its enclosing names, outermost first.
+function* walk(node: ts.Node, file: ts.SourceFile, outer: ReadonlyArray<string> = []): Generator<Visit> {
+  if (ts.isTypeNode(node) || ts.isImportDeclaration(node)) return;
+  const name = scopeName(node, file);
+  const scope = name === undefined ? outer : [...outer, name];
+  yield { node, scope };
+  for (const child of node.getChildren(file)) yield* walk(child, file, scope);
+}
+
+type Match = Pick<Direct, "primitive" | "category" | "confidence">;
+
+const match = (primitive: string, category: EffectCategory | undefined): Match | undefined =>
+  category && { primitive, category, confidence: "high" };
+
+const bindingHas = (binding: ts.BindingName, name: string): boolean => {
+  if (ts.isIdentifier(binding)) return binding.text === name;
+  return binding.elements.some((element) => ts.isBindingElement(element) && bindingHas(element.name, name));
+};
+
+const isShadowed = (name: string, node: ts.Node): boolean =>
+  resolveBinding(name, node)._tag !== "Unbound";
+
+// An imported identifier is the binding being analyzed, not a local shadow of itself.
+const shadowsImported = (name: string, node: ts.Node): boolean => {
+  const binding = resolveBinding(name, node);
+  return binding._tag !== "Unbound" && !(binding._tag === "Declared" && binding.kind === "import");
+};
+
+const propertyCategory = (full: string, importedCategory: EffectCategory | undefined): EffectCategory | undefined => {
+  const parts = full.split(".");
+  for (let end = parts.length; end > 0; end--) {
+    const prefix = parts.slice(0, end).join(".");
+    const category = RULES.get(`member:${prefix}`) ?? RULES.get(`root:${prefix}`);
+    if (category) return category;
+  }
+  return importedCategory;
+};
+
+const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source, modules: EffectModules): Match | undefined => {
+  if (ts.isYieldExpression(node) && node.expression && ts.isPropertyAccessExpression(node.expression)) {
+    const acquired = serviceCategory(node, modules);
+    if (acquired) return match(node.expression.getText(file), acquired);
+  }
+  if (ts.isPropertyAccessExpression(node)) {
+    // Checked before the parent: `FileSystem.FileSystem.pipe(...)` still asks for the service.
+    const fromEffect = effectMember(node, modules);
+    if (fromEffect) return match(node.getText(file), fromEffect);
+    if (ts.isPropertyAccessExpression(node.parent)) return undefined;
+    const raw = node.getText(file);
+    const full = raw.replace(/^(?:globalThis|window)\./, "");
+    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
+    const root = full.split(".")[0]!;
+    // `require("fs").readFileSync` has no name to look up.
+    const inline = source(node.expression);
+    if (inline) return match(full.replace(/\s+/g, ""), inline);
+    // Only a plain dotted name: in `fs.stat(x).pipe` the effect is `fs.stat`.
+    const bound = /^[\w$.?]+$/.test(full) ? boundValue(root, node, source) : undefined;
+    if (bound) return match(full, bound);
+    const importedCategory = imported.get(asBindingName(root));
+    if (!importedCategory && isShadowed(root, node)) return undefined;
+    return match(full, propertyCategory(full, importedCategory));
+  }
+  if (ts.isCallExpression(node)) {
+    const raw = node.expression.getText(file);
+    const callee = raw.replace(/^(?:globalThis|window)\./, "");
+    if ((raw.startsWith("globalThis.") && isShadowed("globalThis", node)) || (raw.startsWith("window.") && isShadowed("window", node))) return undefined;
+    const root = callee.split(".")[0]!;
+    // A destructured `const { execSync } = require("child_process")`.
+    const bound = ts.isIdentifier(node.expression) ? boundValue(root, node, source) : undefined;
+    if (bound) return match(callee, bound);
+    const importedCategory = imported.get(asBindingName(root));
+    if (importedCategory ? shadowsImported(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
+    const callCategory = RULES.get(`call:${callee}`);
+    if (callCategory) return match(callee, callCategory);
+    // Named imports are calls through identifiers; namespace member effects
+    // were already recorded on the PropertyAccessExpression above.
+    return ts.isIdentifier(node.expression) && importedCategory ? match(callee, importedCategory) : undefined;
+  }
+  if (ts.isNewExpression(node)) {
+    const name = node.expression.getText(file);
+    const bound = boundValue(name, node, source);
+    const importedCategory = bound ?? imported.get(asBindingName(name));
+    if (!bound && (importedCategory ? shadowsImported(name, node) : isShadowed(name, node))) return undefined;
+    const category = RULES.get(`construct:${name}`) ?? importedCategory;
+    if (!category || (name === "Date" && node.arguments?.length)) return undefined;
+    return match(`new ${name}()`, category);
+  }
+  return undefined;
+};
+
+const qualified = (scope: ReadonlyArray<string>) => scope.join(".") || "<module>";
+
+// Names a node may be calling: a call, `new`, or a function passed as an argument.
+const referenced = (node: ts.Node): ReadonlyArray<ts.Expression> =>
+  ts.isCallExpression(node) || ts.isNewExpression(node)
+    ? [node.expression, ...(node.arguments ?? []).filter(ts.isIdentifier)]
+    : [];
+
+// If syntactic names collide, only a declaration that owns the candidate can
+// resolve it. This prevents parameters from reaching unrelated globals.
+const bindingOwner = (ref: ts.Expression, name: string, file: ts.SourceFile): string | undefined => {
+  const owner = (node: ts.Node) => {
+    const names: string[] = [];
+    for (let current: ts.Node | undefined = node; current; current = current.parent) {
+      const scope = scopeName(current, file);
+      if (scope !== undefined) names.unshift(scope);
+    }
+    return names.join(".");
+  };
+  for (let current: ts.Node | undefined = ref.parent; current; current = current.parent) {
+    if (ts.isVariableDeclaration(current) && bindingHas(current.name, name)) return owner(current.parent);
+    if (ts.isFunctionLike(current) && current.parameters.some((parameter) => bindingHas(parameter.name, name)))
+      return owner(current.parent);
+    if ((ts.isFunctionDeclaration(current) || ts.isClassDeclaration(current)) && current.name?.text === name)
+      return owner(current.parent);
+    if (ts.isCatchClause(current) && current.variableDeclaration?.name && bindingHas(current.variableDeclaration.name, name))
+      return owner(current.parent);
+    if (ts.isImportDeclaration(current)) {
+      const bindings = namedImports(file).find((item) => item.local === asBindingName(name));
+      if (bindings) return "";
+    }
+  }
+  return undefined;
+};
+
+const parameterShadows = (ref: ts.Expression, name: string): boolean => {
+  const binding = resolveBinding(name, ref);
+  return binding._tag === "Declared" && binding.kind === "parameter";
+};
+
+// Resolve a reference to a function defined in this file, or nothing.
+const resolveLocal = (
+  ref: ts.Expression,
+  scope: ReadonlyArray<string>,
+  functions: ReadonlySet<string>,
+  containers: ReadonlySet<string>,
+  file: ts.SourceFile,
+): string | undefined => {
+  if (ts.isIdentifier(ref)) {
+    if (parameterShadows(ref, ref.text)) return undefined;
+    const owner = bindingOwner(ref, ref.text, file);
+    const permits = (candidate: string) =>
+      owner === undefined || owner === "" || candidate === owner || candidate.startsWith(`${owner}.`);
+    if (!permits(ref.text)) return undefined;
+    // Innermost first. Class and object members are not in lexical scope.
+    for (let depth = scope.length; depth >= 0; depth--) {
+      const prefix = scope.slice(0, depth);
+      if (containers.has(prefix.join("."))) continue;
+      const name = [...prefix, ref.text].join(".");
+      if (functions.has(name) && permits(name)) return name;
+      if (containers.has(name) && functions.has(`${name}.constructor`) && permits(`${name}.constructor`)) return `${name}.constructor`;
+    }
+    return undefined;
+  }
+  if (!ts.isPropertyAccessExpression(ref)) return undefined;
+  const root = rootName(ref.expression);
+  if (root && parameterShadows(ref, root)) return undefined;
+  const member = ref.name.text;
+  if (ref.expression.kind === ts.SyntaxKind.ThisKeyword) {
+    const depth = scope.findLastIndex((_, i) => containers.has(scope.slice(0, i + 1).join(".")));
+    const name = [...scope.slice(0, depth + 1), member].join(".");
+    return depth >= 0 && functions.has(name) ? name : undefined;
+  }
+  const name = `${ref.expression.getText()}.${member}`;
+  return functions.has(name) ? name : undefined;
+};
+
+// What one file contributes to the graph: its own effects and its outgoing calls.
+export interface Facts {
+  edges: ReadonlyArray<Direct | Unresolved>;
+  calls: ReadonlyArray<{ from: string; to: string; line: number }>;
+  // Calls to imported names, resolved once the other files are known.
+  pending: ReadonlyArray<{ from: string; local: string; line: number; construction?: boolean }>;
+  imports: ReadonlyArray<Import>;
+  exports: ReadonlyArray<Export>;
+}
+
+// One file on its own: imported calls stay unknown.
+export const edgesOf = (path: string, { edges, calls, pending }: Facts): Edge[] => {
+  const found = [...edges, ...pending.map((p) => unresolved(p.from, p.local, p.line))];
+  const inherited = taint(
+    found.map((e) => ({ at: functionId(path, e.fn), category: e.category })),
+    calls.map((c) => ({ from: functionId(path, c.from), to: functionId(path, c.to), line: c.line })),
+  );
+  return [...found, ...inherited.map((i) => i.edge)];
+};
+
+export const findEdges = (path: string, source: string): Edge[] => edgesOf(path, analyze(path, source));
+
+export const analyze = (path: string, source: string, registry: ReadonlyArray<EffectRuleInput | EffectRule> = []): Facts => {
+  const rules = registry.map((rule) => effectRule(rule));
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const imported = importedEffects(file, rules);
+  const effect = effectImports(file);
+  const modules = effectModules(file);
+  const sources = effectSource(rules, modules);
+  const visits = Array.from(walk(file, file));
+  const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+
+  const functions = new Set<string>();
+  const containers = new Set<string>();
+  for (const { node, scope } of visits) {
+    if (scopeName(node, file) === undefined) continue;
+    if (ts.isClassLike(node) || ts.isObjectLiteralExpression(node)) containers.add(qualified(scope));
+    else if ("body" in node && node.body) functions.add(qualified(scope));
+  }
+
+  const direct = visits.flatMap(({ node, scope }): Direct[] => {
+    const found = matchNode(node, file, imported, sources, modules);
+    return found ? [{ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) }] : [];
+  });
+  const calls: Array<Facts["calls"][number]> = visits.flatMap(({ node, scope }) =>
+    referenced(node).flatMap((ref) => {
+      const to = resolveLocal(ref, scope, functions, containers, file);
+      return to ? [{ from: qualified(scope), to, line: lineOf(node) }] : [];
+    }),
+  );
+  // Effect modules and the Effect library are already accounted for.
+  const imports = namedImports(file).filter((i) => !imported.has(i.local) && !effect.has(i.local));
+  const locals = new Set(imports.map((i) => i.local));
+  const isImported = (scope: ReadonlyArray<string>) => (ref: ts.Expression): ref is ts.Identifier =>
+    ts.isIdentifier(ref) && locals.has(asBindingName(ref.text)) && !resolveLocal(ref, scope, functions, containers, file);
+  const pending = visits.flatMap(({ node, scope }) =>
+    referenced(node).filter(isImported(scope)).map((ref) => ({
+      from: qualified(scope), local: ref.text, line: lineOf(node),
+      construction: ts.isNewExpression(node),
+    })),
+  );
+
+  // Calls we cannot account for. Recorded so "no edges" means something.
+  const unknown = visits.flatMap(({ node, scope }): Unresolved[] => {
+    if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return [];
+    const callee = node.expression;
+    const known =
+      ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
+      matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
+      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
+    if (known) return [];
+    const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
+    return [unresolved(qualified(scope), name, lineOf(node))];
+  });
+  return { edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) };
+};
+
+// Confidence and category matter: resolution improvements are new findings.
+export const newEdges = (before: ReadonlyArray<Finding>, after: ReadonlyArray<Finding>): Finding[] =>
+  after.filter((edge) =>
+    !before.some((previous) =>
+      previous.fn === edge.fn && previous.primitive === edge.primitive &&
+      previous.category === edge.category && previous.confidence === edge.confidence
+    )
+  );
+
+export const report = (path: string, edges: ReadonlyArray<Finding>): string =>
+  edges.map((e) => `${path}:${e.line} ${e.fn} -> ${e.primitive} [${e.category}/${e.confidence}]`).join("\n");
