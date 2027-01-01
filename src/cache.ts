@@ -1,7 +1,6 @@
 // Per-file graph facts, held in memory and on disk, keyed by content hash.
 import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect";
 import type { BadArgument, PlatformError } from "effect/PlatformError";
-import type { ParseError } from "effect/ParseResult";
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
@@ -78,7 +77,7 @@ export interface CacheIndex {
 }
 
 type CacheR = FileSystem.FileSystem | Path.Path | Digest.Digest;
-type CacheE = PlatformError | BadArgument | AnalysisError | ParseError;
+type CacheE = PlatformError | BadArgument | AnalysisError;
 
 export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
   const memory = MutableHashMap.empty<string, StoredEntry>();
