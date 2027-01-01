@@ -115,7 +115,7 @@ const sha256 = Effect.fn("sha256")(function*(text: string) {
 const analyzerVersion = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const sources = yield* Effect.forEach(["bindings", "edge", "core", "effect-library", "graph", "pure", "modules", "cache", "config"], (name) =>
+  const sources = yield* Effect.forEach(["../domain/bindings", "../domain/edge", "../analysis/core", "../domain/effect-library", "../domain/graph", "../domain/pure", "../domain/modules", "./cache", "./config"], (name) =>
     Effect.gen(function*() {
       // Development loads the .ts sources; npm packages load the compiled .js
       // files. Resolve whichever representation sits beside this module.
