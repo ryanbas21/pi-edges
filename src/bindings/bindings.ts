@@ -15,9 +15,9 @@ export type ModuleSpecifier = typeof ModuleSpecifierSchema.Type;
 const decodeBindingName = Schema.decodeUnknownSync(BindingNameSchema);
 const decodeModuleSpecifier = Schema.decodeUnknownSync(ModuleSpecifierSchema);
 
-/** Parse a non-empty binding name at a trusted syntax boundary. */
+/** Brand a binding name already extracted from trusted TypeScript syntax. */
 export const asBindingName = (value: string): BindingName => decodeBindingName(value);
-/** Parse a non-empty module specifier at a trusted syntax boundary. */
+/** Brand a module specifier already extracted from trusted TypeScript syntax. */
 export const asModuleSpecifier = (value: string): ModuleSpecifier => decodeModuleSpecifier(value);
 
 export type Source<A = EffectCategory> = (expression: ts.Expression) => A | undefined;
