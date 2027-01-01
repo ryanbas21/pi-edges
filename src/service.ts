@@ -52,11 +52,12 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       const config = yield* readProjectConfig(cwd);
       const { edges } = yield* link(snapshot);
       const document = config._tag === "Valid" ? config.config : undefined;
-      const boundaries = document?.boundaries ?? [];
-      const suppressions = document?.suppressions ?? [];
+      const status = !document ? config._tag : document.enabled ? "Valid" : "Disabled";
+      const boundaries = document?.enabled ? document.boundaries : [];
+      const suppressions = document?.enabled ? document.suppressions : [];
       const violations = checkBoundaries(edges, boundaries, (file) => path.relative(cwd, file));
       return {
-        config: config._tag,
+        config: status,
         rulesChecked: boundaries.length,
         ...applySuppressions(violations, suppressions),
       };
@@ -64,13 +65,14 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
 
     /** Evaluate boundary rules, splitting findings into new, known and suppressed. */
     const check = Effect.fn("EdgeProject.check")(function*(cwd: string, snapshot: Snapshot) {
-      const { rulesChecked, active, suppressed } = yield* violationsIn(cwd, snapshot);
-      return { rulesChecked, suppressed, ...compareBaseline(active, yield* readBaseline(cwd)) };
+      const { config, rulesChecked, active, suppressed } = yield* violationsIn(cwd, snapshot);
+      return { config, rulesChecked, suppressed, ...compareBaseline(active, yield* readBaseline(cwd)) };
     });
 
     /** Accept the current unsuppressed findings. Returns how many were recorded. */
     const acceptBaseline = Effect.fn("EdgeProject.acceptBaseline")(function*(cwd: string, snapshot: Snapshot) {
-      const { active } = yield* violationsIn(cwd, snapshot);
+      const { config, active } = yield* violationsIn(cwd, snapshot);
+      if (config !== "Valid") return yield* Effect.fail(new Error(`Cannot write a baseline while project config is ${config.toLowerCase()}.`));
       const baseline = createBaseline(active);
       yield* writeBaseline(cwd, baseline);
       return baseline.entries.length;
