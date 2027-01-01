@@ -209,6 +209,11 @@
               return response.json();
             }
             TS
+              # A convention-matching module so `init` infers a real boundary rule
+              # and the post-init `check` is meaningful (not a 0-rule refusal).
+              cat > "$fixture_dir/src/format.utilities.ts" <<'TS'
+            export const label = (id: string) => id.trim();
+            TS
               printf '%s' "$fixture_dir"
             }
 
@@ -249,6 +254,13 @@
               cd "$fixture_dir"
               "${default}/bin/pi-edges" --help
               "${default}/bin/pi-edges" analyze src/index.ts
+              # No config: check must refuse (exit 2) rather than pass with 0 rules.
+              if "${default}/bin/pi-edges" check; then
+                echo "check without a config must refuse" >&2
+                exit 1
+              fi
+              # Interactive confirmation is unavailable in a sandbox: init explicitly.
+              "${default}/bin/pi-edges" init
               "${default}/bin/pi-edges" check
               "${default}/bin/pi-edges" graph > "$logs_dir/pi-edges.mmd"
               grep -q '^flowchart LR' "$logs_dir/pi-edges.mmd"

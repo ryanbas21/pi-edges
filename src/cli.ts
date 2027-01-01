@@ -37,11 +37,18 @@ const analyze = Command.make(
 const check = Command.make("check", {}, () =>
   Effect.gen(function*() {
     const { cwd, project, snapshot } = yield* indexed;
-    if ((yield* configState(cwd)) === "missing") {
+    const state = yield* configState(cwd);
+    if (state === "missing" || state === "empty") {
       return yield* new AnalysisError({
         operation: "check",
-        cause: "no project config; run `pi-edges init` to infer starting boundary rules. A 0-rule check proves nothing.",
+        cause: state === "missing"
+          ? "no project config; run `pi-edges init` to infer starting boundary rules. A 0-rule check proves nothing."
+          : "no boundary rules in .pi/edges.json; add rules or run `pi-edges check` after deleting the file and re-running `pi-edges init`. A 0-rule check proves nothing.",
       });
+    }
+    if (state === "disabled") {
+      yield* Console.log("pi-edges boundaries are disabled for this project (.pi/edges.json has \"enabled\": false).");
+      return;
     }
     const result = yield* project.check(cwd, snapshot);
     yield* Console.log(formatBoundaryViolations(
