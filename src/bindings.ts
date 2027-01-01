@@ -91,6 +91,10 @@ export const resolveBinding = (name: string, from: ts.Node): BindingResolution =
   for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
     if (ts.isParameter(scope) && hasName(scope.name, semanticName))
       return declared(semanticName, "parameter", scope);
+    if (ts.isFunctionLike(scope)) {
+      const parameter = scope.parameters.find((item) => hasName(item.name, semanticName));
+      if (parameter) return declared(semanticName, "parameter", parameter);
+    }
     if (ts.isCatchClause(scope) && scope.variableDeclaration && hasName(scope.variableDeclaration.name, semanticName))
       return declared(semanticName, "catch-parameter", scope.variableDeclaration);
     if ((ts.isFunctionExpression(scope) || ts.isClassExpression(scope)) && scope.name?.text === semanticName)
