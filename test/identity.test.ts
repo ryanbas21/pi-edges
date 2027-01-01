@@ -26,9 +26,11 @@ void identity;
 void invalidFile;
 void invalidIdentity;
 
-test("semantic identity schemas reject empty strings", () => {
-  for (const schema of [BindingNameSchema, ModuleSpecifierSchema, FilePathSchema, FunctionNameSchema, FunctionDesignIdSchema]) {
+test("semantic identity schemas reject empty values except module-scope function identity", () => {
+  for (const schema of [BindingNameSchema, ModuleSpecifierSchema, FilePathSchema, FunctionDesignIdSchema]) {
     expect(() => Schema.decodeUnknownSync(schema)("")).toThrow();
     expect(Schema.decodeUnknownSync(schema)("valid-identity")).toBe("valid-identity");
   }
+  expect(Schema.decodeUnknownSync(FunctionNameSchema)("")).toBe("");
+  expect(Schema.decodeUnknownSync(FunctionNameSchema)("valid-identity")).toBe("valid-identity");
 });
