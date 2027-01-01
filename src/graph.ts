@@ -1,2 +1,1 @@
-// Compatibility entry point; implementation lives in domain.
-export * from "./domain/graph.js";
+export * from "./graph/graph.js";

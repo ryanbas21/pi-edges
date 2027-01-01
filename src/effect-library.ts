@@ -1,2 +1,1 @@
-// Compatibility entry point; implementation lives in domain.
-export * from "./domain/effect-library.js";
+export * from "./effects/effect-library.js";

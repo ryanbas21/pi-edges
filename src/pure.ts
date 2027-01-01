@@ -1,2 +1,1 @@
-// Compatibility entry point; implementation lives in domain.
-export * from "./domain/pure.js";
+export * from "./effects/pure.js";

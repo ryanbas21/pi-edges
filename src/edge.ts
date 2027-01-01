@@ -1,2 +1,1 @@
-// Compatibility entry point; implementation lives in domain.
-export * from "./domain/edge.js";
+export * from "./effects/edge.js";

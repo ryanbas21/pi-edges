@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { EffectCategory } from "./edge.js";
+import type { EffectCategory } from "../effects/edge.js";
 
 export type BindingName = string & { readonly __brand: "BindingName" };
 export type ModuleSpecifier = string & { readonly __brand: "ModuleSpecifier" };

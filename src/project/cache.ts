@@ -5,8 +5,8 @@ import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, type Facts } from "../analysis/core.js";
-import { asFunctionName, EffectCategory } from "../domain/edge.js";
-import { asBindingName, asModuleSpecifier } from "../domain/bindings.js";
+import { asFunctionName, EffectCategory } from "../effects/edge.js";
+import { asBindingName, asModuleSpecifier } from "../bindings/bindings.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
@@ -115,7 +115,7 @@ const sha256 = Effect.fn("sha256")(function*(text: string) {
 const analyzerVersion = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const sources = yield* Effect.forEach(["../domain/bindings", "../domain/edge", "../analysis/core", "../domain/effect-library", "../domain/graph", "../domain/pure", "../domain/modules", "./cache", "./config"], (name) =>
+  const sources = yield* Effect.forEach(["../bindings/bindings", "../effects/edge", "../analysis/core", "../effects/effect-library", "../graph/graph", "../effects/pure", "../modules/modules", "./cache", "./config"], (name) =>
     Effect.gen(function*() {
       // Development loads the .ts sources; npm packages load the compiled .js
       // files. Resolve whichever representation sits beside this module.

@@ -1,12 +1,12 @@
 import ts from "typescript";
-import { asBindingName, asModuleSpecifier, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../domain/bindings.js";
-import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../domain/effect-library.js";
-import { taint } from "../domain/graph.js";
-import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../domain/edge.js";
-import { type Export, type Import, namedExports, namedImports } from "../domain/modules.js";
-import { effectImports, isPure, rootName } from "../domain/pure.js";
+import { asBindingName, asModuleSpecifier, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
+import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../effects/effect-library.js";
+import { taint } from "../graph/graph.js";
+import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
+import { type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
+import { effectImports, isPure, rootName } from "../effects/pure.js";
 
-export * from "../domain/edge.js";
+export * from "../effects/edge.js";
 
 export interface EffectRule {
   readonly module: ModuleSpecifier;

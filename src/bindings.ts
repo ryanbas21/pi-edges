@@ -1,2 +1,1 @@
-// Compatibility entry point; implementation lives in domain.
-export * from "./domain/bindings.js";
+export * from "./bindings/bindings.js";
