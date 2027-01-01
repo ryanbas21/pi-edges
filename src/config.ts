@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
+import type { PlatformError } from "effect/PlatformError";
 import type { EffectRule } from "./core.js";
 import { Category, EffectCategory } from "./edge.js";
 import { glob } from "./glob.js";
@@ -62,7 +63,7 @@ const defaults = (decoded: typeof ConfigDocument.Type): ProjectConfig => ({
 });
 
 /** Read and decode the project file exactly once; malformed input stays explicit. */
-export const readProjectConfig = (cwd: string): Effect.Effect<ConfigRead, unknown, FileSystem.FileSystem | Path.Path> =>
+export const readProjectConfig = (cwd: string): Effect.Effect<ConfigRead, PlatformError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -80,7 +81,7 @@ export const readProjectConfig = (cwd: string): Effect.Effect<ConfigRead, unknow
 export type ConfigState = "missing" | "disabled" | "empty" | "configured" | "invalid";
 
 /** Derive onboarding state from the same full decoder used by policy evaluation. */
-export const configState = (cwd: string): Effect.Effect<ConfigState, unknown, FileSystem.FileSystem | Path.Path> =>
+export const configState = (cwd: string): Effect.Effect<ConfigState, PlatformError, FileSystem.FileSystem | Path.Path> =>
   Effect.map(readProjectConfig(cwd), (read): ConfigState => {
     if (read._tag === "Missing") return "missing";
     if (read._tag === "Invalid") return "invalid";
