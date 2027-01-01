@@ -38,6 +38,19 @@ const Entry = Schema.fromJsonString(
 
 type StoredEntry = typeof Entry.Type;
 
+type CacheLookup =
+  | { readonly _tag: "Missing" }
+  | { readonly _tag: "Decoded"; readonly entry: StoredEntry }
+  | { readonly _tag: "Corrupt" };
+
+const decodeCacheLookup = (value: unknown | undefined): Effect.Effect<CacheLookup> =>
+  value === undefined
+    ? Effect.succeed({ _tag: "Missing" })
+    : Schema.decodeUnknownEffect(Entry)(value).pipe(
+      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry })),
+      Effect.orElseSucceed((): CacheLookup => ({ _tag: "Corrupt" })),
+    );
+
 const sha256 = Effect.fn("sha256")(function*(text: string) {
   const digest = yield* Digest.Digest;
   return yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text));
@@ -109,20 +122,13 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
           if (Option.isSome(hot) && hot.value.key === key) return hot.value.facts;
 
           const id = yield* sha256(absolute);
-          const stored: StoredEntry | undefined = yield* onDisk((store) => store.get(id)).pipe(
-            Effect.flatMap((value) =>
-              value === undefined
-                ? Effect.succeed(undefined)
-                : Schema.decodeUnknownEffect(Entry)(value).pipe(
-                  Effect.map((decoded) => decoded as StoredEntry),
-                  Effect.orElseSucceed(() => undefined),
-                ),
-            ),
-            Effect.orElseSucceed(() => undefined),
+          const cached = yield* onDisk((store) => store.get(id)).pipe(
+            Effect.flatMap(decodeCacheLookup),
+            Effect.orElseSucceed((): CacheLookup => ({ _tag: "Corrupt" })),
           );
-          if (stored?.key === key) {
-            MutableHashMap.set(memory, absolute, stored);
-            return stored.facts;
+          if (cached._tag === "Decoded" && cached.entry.key === key) {
+            MutableHashMap.set(memory, absolute, cached.entry);
+            return cached.entry.facts;
           }
 
           const facts = yield* attempt("analyzing source", () => analyze(absolute, source, registry));
