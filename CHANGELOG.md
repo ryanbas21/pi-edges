@@ -1,5 +1,25 @@
 # pi-edges
 
+## 0.5.4
+
+### Patch Changes
+
+- [#89](https://github.com/ryanbas21/pi-edges/pull/89) [`f67905e`](https://github.com/ryanbas21/pi-edges/commit/f67905e0d619ad24a60b3cfa587e5adef1c86399) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Resolve calls through default imports and named default exports using explicit module-fact variants.
+
+- [#95](https://github.com/ryanbas21/pi-edges/pull/95) [`7264997`](https://github.com/ryanbas21/pi-edges/commit/7264997c5df4ec0efb5169c216a051a9bdfcbf0c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Derive normalized project configuration and persisted boundary baseline types from Effect schemas.
+
+- [#96](https://github.com/ryanbas21/pi-edges/pull/96) [`b26f77c`](https://github.com/ryanbas21/pi-edges/commit/b26f77c8a839b0bb7de1f6f814a6f4836074b5d5) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Parse package manifest exports into a recursive schema-backed value instead of unknown.
+
+- [#94](https://github.com/ryanbas21/pi-edges/pull/94) [`fab017b`](https://github.com/ryanbas21/pi-edges/commit/fab017b1341af9742df2602d1970e5da22cdcef6) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Enforce non-empty branded semantic identities at schema decoding boundaries.
+
+- [#97](https://github.com/ryanbas21/pi-edges/pull/97) [`454c0c4`](https://github.com/ryanbas21/pi-edges/commit/454c0c44ebf5947788479133ecbbf912c151f198) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Derive analyzer edge and durable cache fact types from shared Effect schemas.
+
+- [#90](https://github.com/ryanbas21/pi-edges/pull/90) [`26813b4`](https://github.com/ryanbas21/pi-edges/commit/26813b4d1c2daf8c337d9b3e1d3cb56906ea67cd) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Replace unchecked branded-identity casts with Schema-backed constructors for binding names, module specifiers, file paths, and function names.
+
+- [#88](https://github.com/ryanbas21/pi-edges/pull/88) [`deb8ca6`](https://github.com/ryanbas21/pi-edges/commit/deb8ca6fb507006f2902c924e3211b302d57a17c) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Represent namespace imports as a distinct schema-backed module fact instead of a sentinel imported name, and reuse the same import/export schemas when decoding the cache.
+
+- [#93](https://github.com/ryanbas21/pi-edges/pull/93) [`cef0b09`](https://github.com/ryanbas21/pi-edges/commit/cef0b09bbf846e50bac58765800fe8eed0a3148b) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Parse module import/export facts through Effect Schema, preserve branded semantic identities, and model default re-export names explicitly.
+
 ## 0.5.3
 
 ### Patch Changes
