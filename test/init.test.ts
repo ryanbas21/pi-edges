@@ -8,7 +8,8 @@ import { EdgeProject } from "../src/service.js";
 const SOURCES = {
   "src/domain/decode.utilities.ts": "export const decode = (s: string) => document.createElement('div');",
   "src/state/session.store.ts": "export const write = () => localStorage.setItem('a', 'b');",
-  "src/http/journey.effects.ts": "export const get = () => fetch('/x');",
+  "src/http.ts": "export const load = () => fetch('/x'); export const add = (a: number, b: number) => a + b;",
+  "src/domain/api.utilities.ts": "import { load, add } from '../http'; export const viaLoad = () => load(); export const viaAdd = () => add(1, 2);",
   "src/domain/model.interfaces.ts": "export interface Model { readonly id: string }",
   "src/config/read.config.ts": "export const read = () => process.env.HOME;",
   "src/lib/client.ts": "export const post = () => fetch('/y');",
@@ -54,6 +55,12 @@ test("project.init scans the real project and a later check uses the inferred ru
     const result = yield* project.check(cwd, yield* project.index(cwd));
     expect(result.rulesChecked).toBe(4);
     expect(result.newViolations.some((v) => v.rule === "utilities-pure" && v.primitive.includes("document"))).toBe(true);
+    expect(result.newViolations.some((v) => v.fn === "viaLoad" && v.category === "network")).toBe(true);
+    expect(result.newViolations.some((v) => v.fn === "viaAdd")).toBe(false);
+    const linked = yield* project.link(yield* project.index(cwd));
+    const apiEdges = linked.edges.get(`${cwd}/src/domain/api.utilities.ts`) ?? [];
+    expect(apiEdges.some((edge) => edge.fn === "viaLoad" && edge.category === "network")).toBe(true);
+    expect(apiEdges.some((edge) => edge.fn === "viaAdd")).toBe(false);
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))))));
 });
