@@ -3,8 +3,8 @@ import type { EffectCategory } from "./edge.js";
 
 export type BindingName = string & { readonly __brand: "BindingName" };
 export type ModuleSpecifier = string & { readonly __brand: "ModuleSpecifier" };
-const bindingName = (value: string): BindingName => value as BindingName;
-const moduleSpecifier = (value: string): ModuleSpecifier => value as ModuleSpecifier;
+export const asBindingName = (value: string): BindingName => value as BindingName;
+export const asModuleSpecifier = (value: string): ModuleSpecifier => value as ModuleSpecifier;
 
 export type Source<A = EffectCategory> = (expression: ts.Expression) => A | undefined;
 
@@ -27,7 +27,7 @@ const unwrap = (expression: ts.Expression): ts.Expression => {
 
 const names = (binding: ts.BindingName): ReadonlyArray<BindingName> =>
   ts.isIdentifier(binding)
-    ? [bindingName(binding.text)]
+    ? [asBindingName(binding.text)]
     : binding.elements.flatMap((element) =>
         ts.isBindingElement(element) ? names(element.name) : [],
       );
@@ -87,10 +87,14 @@ const loopDeclaration = (
 };
 
 export const resolveBinding = (name: string, from: ts.Node): BindingResolution => {
-  const semanticName = bindingName(name);
+  const semanticName = asBindingName(name);
   for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
     if (ts.isParameter(scope) && hasName(scope.name, semanticName))
       return declared(semanticName, "parameter", scope);
+    if (ts.isFunctionLike(scope)) {
+      const parameter = scope.parameters.find((item) => hasName(item.name, semanticName));
+      if (parameter) return declared(semanticName, "parameter", parameter);
+    }
     if (ts.isCatchClause(scope) && scope.variableDeclaration && hasName(scope.variableDeclaration.name, semanticName))
       return declared(semanticName, "catch-parameter", scope.variableDeclaration);
     if ((ts.isFunctionExpression(scope) || ts.isClassExpression(scope)) && scope.name?.text === semanticName)
@@ -121,8 +125,11 @@ export const resolveBinding = (name: string, from: ts.Node): BindingResolution =
       }
     }
 
-    if (ts.isFunctionLike(scope) && "body" in scope && scope.body) {
-      const declaration = hoistedVar(scope.body, semanticName);
+    const varScope = ts.isFunctionLike(scope) && "body" in scope
+      ? scope.body
+      : ts.isSourceFile(scope) || ts.isModuleBlock(scope) ? scope : undefined;
+    if (varScope) {
+      const declaration = hoistedVar(varScope, semanticName);
       if (declaration) {
         return declaration.initializer
           ? { _tag: "Initializer", name: semanticName, declaration, expression: declaration.initializer }
@@ -143,7 +150,7 @@ export const loadedModule = (expression: ts.Expression): ModuleSpecifier | undef
     call.expression.text === "require" && !shadowsRequire(call);
   const [specifier] = call.arguments;
   return (dynamicImport || commonJsRequire) && specifier && ts.isStringLiteralLike(specifier)
-    ? moduleSpecifier(specifier.text)
+    ? asModuleSpecifier(specifier.text)
     : undefined;
 };
 

@@ -261,3 +261,25 @@ test("recognizes explicitly supported Console and Random operations", () => {
     ["Random.nextInt", "random"],
   ]);
 });
+
+
+test.each([
+  ["a parameter shadows a platform API throughout its function", "export const run = (fetch: () => unknown) => fetch()", []],
+  ["a nested function parameter does not shadow the outer platform API", "export const run = () => { const nested = (fetch: () => unknown) => fetch(); return fetch('/x'); }", [["fetch","network"]]],
+  ["a nested block binding does not shadow an outer platform API", "export const run = () => { { const fetch = () => 1; fetch(); } return fetch('/x'); }", [["fetch","network"]]],
+  ["a block binding shadows the platform API inside its block", "export const run = () => { { const fetch = () => 1; fetch(); } }", []],
+  ["a var binding is visible outside its nested block", "export const run = () => { { var fetch = () => 1; } fetch(); }", []],
+  ["a top-level var binding is visible outside its nested block", "{ var fetch = () => 1; } export const run = () => fetch();", []],
+  ["a loop binding shadows only within the loop", "export const run = () => { for (const fetch of []) fetch(); return fetch('/x'); }", [["fetch","network"]]],
+  ["a catch binding shadows only within the catch clause", "export const run = () => { try {} catch (fetch) { fetch(); } return fetch('/x'); }", [["fetch","network"]]],
+] as const)("preserves lexical scope behavior: %s", (_, source, expected) => {
+  expect(concrete(source)).toEqual(expected);
+});
+
+test("a nested function's parameter does not shadow a same-named outer binding", () => {
+  const source = "const helper = () => fetch('/outer'); export const run = () => { const nested = (helper: () => void) => helper(); return helper(); };";
+  expect(findEdges("a.ts", source).filter((edge) => edge.category === "network").map((edge) => [edge.fn, edge.category])).toEqual([
+    ["helper", "network"],
+    ["run", "network"],
+  ]);
+});

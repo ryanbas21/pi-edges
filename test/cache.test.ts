@@ -37,6 +37,9 @@ test("persists, reuses and invalidates by content", async () => {
 
     yield* fs.writeFileString(`${directory}/${id}`, "not json");
     expect((yield* run)[0]?.primitive).toBe("Date.now");
+    // Valid JSON with an invalid cache shape must also be recomputed.
+    yield* fs.writeFileString(`${directory}/${id}`, JSON.stringify({ key: "stale", facts: {} }));
+    expect((yield* run)[0]?.primitive).toBe("Date.now");
   });
   const layers = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest);
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layers)));
