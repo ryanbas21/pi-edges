@@ -15,7 +15,7 @@ const SOURCES = {
   "src/plain/other.ts": "export const n = 1;",
 };
 
-test("init infers boundary rules from filename conventions and registry entries from I/O wrappers", () => {
+test("init infers boundary rules from filename conventions without project-file registry entries", () => {
   const config = inferConfig(SOURCES);
   expect(config.enabled).toBe(true);
   expect(config.suppressions).toEqual([]);
@@ -29,12 +29,7 @@ test("init infers boundary rules from filename conventions and registry entries 
   expect(utilities.include).toContain("**/*.utilities.ts");
   expect(utilities.forbid).toEqual(["network", "fs", "storage", "dom", "process", "console"]);
   expect(utilities.message).toContain("*.effects.ts");
-  expect(config.effects.map((e) => `${e.module}=${e.category}`)).toEqual([
-    "src/http/journey.effects.ts=network",
-    "src/lib/client.ts=network",
-    "src/state/session.store.ts=storage",
-  ]);
-  expect(config.effects.every((e) => e.imports === undefined)).toBe(true);
+  expect(config.effects).toEqual([]);
 });
 
 test("init infers only conventions that are actually used, and recognizes emitted js", () => {
@@ -78,7 +73,7 @@ test("init summary names the inferred conventions, seeds no baseline, and recomm
   const summary = renderInitSummary(inferConfig(SOURCES));
   expect(summary).toContain(".pi/edges.json");
   expect(summary).toContain("utilities-pure");
-  expect(summary).toContain("src/http/journey.effects.ts");
+  expect(summary).toContain("no file-path registry entries were generated");
   expect(summary).toContain("No baseline was written");
   expect(summary).toContain("gitignore");
 });
