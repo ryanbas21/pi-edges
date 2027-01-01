@@ -5,7 +5,8 @@ import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, type Facts } from "./core.js";
-import { EffectCategory } from "./edge.js";
+import { asFunctionName } from "./edge.js";
+import { asBindingName, asModuleSpecifier } from "./bindings.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
@@ -37,17 +38,69 @@ const Entry = Schema.fromJsonString(
 );
 
 type StoredEntry = typeof Entry.Type;
+type StoredFacts = StoredEntry["facts"];
+type CachedEntry = Readonly<{ key: string; facts: Facts }>;
+
+const decodeStoredFacts = (facts: StoredFacts): Facts => ({
+  ...facts,
+  imports: facts.imports.map((item) => ({
+    ...item,
+    local: asBindingName(item.local),
+    imported: asBindingName(item.imported),
+    specifier: asModuleSpecifier(item.specifier),
+  })),
+  exports: facts.exports.map((item) => {
+    switch (item._tag) {
+      case "LocalExport":
+        return { ...item, name: asBindingName(item.name), fn: asFunctionName(item.fn) };
+      case "ReExport":
+        return {
+          ...item,
+          name: asBindingName(item.name),
+          imported: asBindingName(item.imported),
+          specifier: asModuleSpecifier(item.specifier),
+        };
+      case "StarExport":
+        return { ...item, specifier: asModuleSpecifier(item.specifier) };
+    }
+  }),
+});
+
+const encodeStoredFacts = (facts: Facts): StoredFacts => ({
+  ...facts,
+  imports: facts.imports.map((item) => ({
+    ...item,
+    local: String(item.local),
+    imported: String(item.imported),
+    specifier: String(item.specifier),
+  })),
+  exports: facts.exports.map((item) => {
+    switch (item._tag) {
+      case "LocalExport":
+        return { ...item, name: String(item.name), fn: String(item.fn) };
+      case "ReExport":
+        return {
+          ...item,
+          name: String(item.name),
+          imported: String(item.imported),
+          specifier: String(item.specifier),
+        };
+      case "StarExport":
+        return { ...item, specifier: String(item.specifier) };
+    }
+  }),
+});
 
 type CacheLookup =
   | { readonly _tag: "Missing" }
-  | { readonly _tag: "Decoded"; readonly entry: StoredEntry }
+  | { readonly _tag: "Decoded"; readonly entry: CachedEntry }
   | { readonly _tag: "Corrupt" };
 
 const decodeCacheLookup = (value: unknown | undefined): Effect.Effect<CacheLookup> =>
   value === undefined
     ? Effect.succeed({ _tag: "Missing" })
     : Schema.decodeUnknownEffect(Entry)(value).pipe(
-      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry })),
+      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry: { key: entry.key, facts: decodeStoredFacts(entry.facts) } })),
       Effect.orElseSucceed((): CacheLookup => ({ _tag: "Corrupt" })),
     );
 
@@ -93,7 +146,7 @@ type CacheR = FileSystem.FileSystem | Path.Path | Digest.Digest;
 type CacheE = PlatformError | BadArgument | AnalysisError;
 
 export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
-  const memory = MutableHashMap.empty<string, StoredEntry>();
+  const memory = MutableHashMap.empty<string, CachedEntry>();
 
   const beginIndex = (cwd: string): Effect.Effect<CacheIndex, CacheE, CacheR> =>
     Effect.gen(function*() {
@@ -132,8 +185,8 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
           }
 
           const facts = yield* attempt("analyzing source", () => analyze(absolute, source, registry));
-          const entry: StoredEntry = { key, facts };
-          MutableHashMap.set(memory, absolute, entry);
+          const entry: StoredEntry = { key, facts: encodeStoredFacts(facts) };
+          MutableHashMap.set(memory, absolute, { key, facts });
           yield* onDisk((store) =>
             store.set(".gitignore", "*\n").pipe(
               Effect.andThen(Schema.encodeEffect(Entry)(entry)),
