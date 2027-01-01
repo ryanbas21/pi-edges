@@ -12,10 +12,12 @@ export const ACTIONS = [
 
 type Simple = Exclude<(typeof ACTIONS)[number][0], "file" | "config">;
 
+export type ConfigSetting = "skip";
+
 export type EdgesCommand =
   | { _tag: Simple }
   | { _tag: "file"; path: string }
-  | { _tag: "config"; setting: string }
+  | { _tag: "config"; setting: ConfigSetting }
   | { _tag: "usage"; message: string };
 
 const USAGE = ["Usage: /edges <action>", ...ACTIONS.map(([name, help]) => `  ${name.padEnd(9)} ${help}`)].join("\n");
@@ -24,7 +26,9 @@ export const parseEdgesCommand = (args: string): EdgesCommand => {
   const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
   if (action === "config") {
     const setting = rest.join(" ");
-    return setting ? { _tag: "config", setting } : { _tag: "usage", message: "Usage: /edges config skip" };
+    return setting === "skip"
+      ? { _tag: "config", setting }
+      : { _tag: "usage", message: "Usage: /edges config skip" };
   }
   if (action === "file") {
     const path = rest.join(" ");
