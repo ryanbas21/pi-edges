@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
-import type { EffectRule } from "./core.js";
+import { effectRule, type EffectRule } from "./core.js";
 import { AnalysisError } from "./errors.js";
 import { Category, EffectCategory } from "./edge.js";
 import { glob } from "./glob.js";
@@ -52,7 +52,7 @@ export type ProjectConfig = Readonly<{
 
 const defaults = (decoded: typeof ConfigDocument.Type): ProjectConfig => ({
   enabled: decoded.enabled ?? true,
-  effects: decoded.effects ?? [],
+  effects: (decoded.effects ?? []).map(effectRule),
   boundaries: decoded.boundaries ?? [],
   suppressions: decoded.suppressions ?? [],
 });
