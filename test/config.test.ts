@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { expect, test } from "vitest";
-import { configState, disableProjectConfig } from "../src/config.js";
+import { configState, disableProjectConfig, readProjectConfig } from "../src/config.js";
 
 const scoped = <A, E>(program: Effect.Effect<A, E, FileSystem.FileSystem>) =>
   Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
@@ -29,5 +29,19 @@ test("skipping configuration is persisted per project and reset by deleting the 
     expect(yield* configState(cwd)).toBe("disabled");
     yield* fs.remove(`${cwd}/.pi/edges.json`);
     expect(yield* configState(cwd)).toBe("missing");
+  }));
+});
+
+test("invalid JSON and invalid rule shapes remain an explicit invalid state", async () => {
+  await scoped(Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* fs.makeDirectory(`${cwd}/.pi`);
+    const file = `${cwd}/.pi/edges.json`;
+    yield* fs.writeFileString(file, "{");
+    expect(yield* configState(cwd)).toBe("invalid");
+    expect((yield* readProjectConfig(cwd))._tag).toBe("Invalid");
+    yield* fs.writeFileString(file, JSON.stringify({ boundaries: [{ name: "x", include: [42], forbid: [] }] }));
+    expect(yield* configState(cwd)).toBe("invalid");
   }));
 });
