@@ -57,7 +57,7 @@ export const namedExports = (file: ts.SourceFile): Export[] =>
         const imported = namedImports(file).find((item) => item.local === local);
         return imported
           ? { _tag: "ReExport", name, imported: imported.imported, specifier: imported.specifier }
-          : { _tag: "LocalExport", name, fn: local };
+          : { _tag: "LocalExport", name, fn: asFunctionName(local) };
       });
     }
     if (!isExported(statement)) return [];
