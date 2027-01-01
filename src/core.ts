@@ -85,7 +85,7 @@ const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule
     const rule = moduleRule(asModuleSpecifier(s.moduleSpecifier.text), registry);
     if (!rule) continue;
     const { category, allows } = rule;
-    if (clause.name && allows("default")) names.set(clause.name.text, category);
+    if (clause.name && allows(asBindingName("default"))) names.set(asBindingName(clause.name.text), category);
     const bindings = clause.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings) && allows(asBindingName("*"))) names.set(asBindingName(bindings.name.text), category);
     if (bindings && ts.isNamedImports(bindings)) {
