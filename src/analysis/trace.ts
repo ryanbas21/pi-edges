@@ -1,4 +1,4 @@
-import { functionId, type Category, type Confidence, type Edge, type FunctionId, functionKey, toFinding } from "../domain/edge.js";
+import { functionId, type Category, type Confidence, type Edge, type FunctionId, functionKey, toFinding } from "../effects/edge.js";
 
 export interface TraceStep extends FunctionId { readonly line: number }
 

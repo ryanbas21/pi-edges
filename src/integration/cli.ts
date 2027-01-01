@@ -1,7 +1,7 @@
 import { Console, Effect, Path } from "effect";
 import { Argument, Command } from "effect/cli";
 import { report } from "../analysis/core.js";
-import { toFinding } from "../domain/edge.js";
+import { toFinding } from "../effects/edge.js";
 import { toMermaid } from "../presentation/diagram.js";
 import { configState } from "../project/config.js";
 import { AnalysisError } from "../project/errors.js";

@@ -1,4 +1,4 @@
-import { functionId, type Edge, type FunctionId, functionKey } from "../domain/edge.js";
+import { functionId, type Edge, type FunctionId, functionKey } from "../effects/edge.js";
 import type { LinkedProject } from "./link.js";
 
 export interface ImpactCaller extends FunctionId {

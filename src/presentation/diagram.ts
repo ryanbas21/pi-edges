@@ -1,4 +1,4 @@
-import { functionId, type Category, type Confidence, type FunctionId, functionKey, toFinding } from "../domain/edge.js";
+import { functionId, type Category, type Confidence, type FunctionId, functionKey, toFinding } from "../effects/edge.js";
 import type { LinkedProject } from "../analysis/link.js";
 
 const label = (value: string) => value.replace(/["\r\n]/g, " ").replace(/[<>]/g, "");

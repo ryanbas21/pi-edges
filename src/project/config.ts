@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
 import { effectRule, type EffectRule } from "../analysis/core.js";
 import { AnalysisError } from "./errors.js";
-import { Category, EffectCategory } from "../domain/edge.js";
+import { Category, EffectCategory } from "../effects/edge.js";
 import { glob } from "./glob.js";
 
 /** A glob is compiled at the input boundary; consumers never handle unchecked patterns. */
