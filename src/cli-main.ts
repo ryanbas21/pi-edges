@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { Command } from "effect/cli";
+import manifest from "../package.json" with { type: "json" };
 import { cliCommand } from "./cli.js";
 import { loggerLayer } from "./logger.js";
 import { EdgeProject } from "./service.js";
@@ -19,7 +20,7 @@ const runtime = ManagedRuntime.make(
     }),
   ))),
 );
-const program = Command.runWith(cliCommand, { version: "0.0.0" })(process.argv.slice(2)).pipe(
+const program = Command.runWith(cliCommand, { version: manifest.version })(process.argv.slice(2)).pipe(
   Effect.catchCause((cause) =>
     Effect.logError(`[pi-edges] ${String(Cause.squash(cause))}`).pipe(
       Effect.andThen(Effect.sync(() => { process.exitCode = 2; })),

@@ -19,6 +19,15 @@ test("init registers every distinct I/O category in a wrapper file", () => {
   ]);
 });
 
+test("init excludes test sources from inferred effect registry", () => {
+  expect(inferEffects({
+    "src/runtime.ts": "export const run = () => fetch('/x');",
+    "src/runtime.test.ts": "export const run = () => fetch('/test');",
+    "test/runtime.ts": "export const run = () => fetch('/test');",
+    "src/__tests__/runtime.ts": "export const run = () => fetch('/test');",
+  })).toEqual([{ module: "src/runtime.ts", category: "network" }]);
+});
+
 test("syntax detection ignores comments and string contents", () => {
   const facts = detectPrimitives("src/plain.ts", `
     // fetch("/comment") and localStorage
