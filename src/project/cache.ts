@@ -23,12 +23,15 @@ type CacheLookup =
   | { readonly _tag: "Corrupt" };
 
 const decodeCacheLookup = (value: unknown | undefined): Effect.Effect<CacheLookup> =>
-  value === undefined
-    ? Effect.succeed({ _tag: "Missing" })
-    : Schema.decodeUnknownEffect(Entry)(value).pipe(
-      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry: { key: entry.key, facts: entry.facts } })),
-      Effect.orElseSucceed((): CacheLookup => ({ _tag: "Corrupt" })),
-    );
+  Effect.sync(() => {
+    if (value === undefined) return { _tag: "Missing" };
+    try {
+      const entry = Schema.decodeUnknownSync(Entry)(value);
+      return { _tag: "Decoded", entry: { key: entry.key, facts: entry.facts } };
+    } catch {
+      return { _tag: "Corrupt" };
+    }
+  });
 
 const sha256 = Effect.fn("sha256")(function*(text: string) {
   const digest = yield* Digest.Digest;
@@ -115,7 +118,7 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
           MutableHashMap.set(memory, absolute, { key, facts });
           yield* onDisk((store) =>
             store.set(".gitignore", "*\n").pipe(
-              Effect.andThen(Schema.encodeEffect(Entry)(entry)),
+              Effect.andThen(Effect.sync(() => Schema.encodeSync(Entry)(entry))),
               Effect.flatMap((json) => store.set(id, json)),
             ),
           ).pipe(
