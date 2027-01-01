@@ -86,6 +86,9 @@ export const detectPrimitives = (file: string, source: string): ReadonlyArray<De
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       if (ts.isIdentifier(callee) && callee.text === "fetch") add(callee, "network", "fetch");
+      if (ts.isIdentifier(callee) && /^(?:readFile|writeFile|existsSync|createReadStream)/.test(callee.text)) {
+        add(callee, "fs", callee.text);
+      }
       if (ts.isIdentifier(callee) && ["execSync", "spawnSync"].includes(callee.text)) {
         add(callee, "process", callee.text);
       }
