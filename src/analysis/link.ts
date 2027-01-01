@@ -131,7 +131,7 @@ export const linkDetailed = (
       const specifier = imported?.specifier ?? "";
       const target = imported ? resolve(file, imported.specifier) : undefined;
       const resolution: ExportResolution = target && imported
-        ? findExport(project, resolve, target, pending.member ?? imported.imported)
+        ? findExport(project, resolve, target, imported._tag === "NamedImport" ? imported.imported : pending.member ?? "")
         : missingExport;
 
       if (resolution._tag === "Resolved" && imported) {
