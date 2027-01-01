@@ -1,5 +1,4 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
-import type { PlatformError } from "effect/PlatformError";
 import type { EffectRule } from "./core.js";
 import { Category, EffectCategory } from "./edge.js";
 import { glob } from "./glob.js";
