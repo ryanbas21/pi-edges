@@ -119,3 +119,13 @@ test("ambiguous namespace members remain unknown", () => {
   });
   expect(found).toEqual(["viaLoad:load()"]);
 });
+
+test("resolves a default-imported named default function", () => {
+  const files = {
+    "/app.ts": "import save from './lib'; export const main = () => save();",
+    "/lib.ts": "export default function persist() { fetch('/x'); }",
+  };
+  const found = run(files);
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain("main:/lib.ts#persist()");
+});
