@@ -87,7 +87,7 @@ const loopDeclaration = (
 };
 
 export const resolveBinding = (name: string, from: ts.Node): BindingResolution => {
-  const semanticName = bindingName(name);
+  const semanticName = asBindingName(name);
   for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
     if (ts.isParameter(scope) && hasName(scope.name, semanticName))
       return declared(semanticName, "parameter", scope);
