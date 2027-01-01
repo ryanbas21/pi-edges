@@ -3,7 +3,7 @@ import { Schema } from "effect";
 export interface PackageExportsMap { readonly [key: string]: PackageExports }
 export type PackageExports = string | null | ReadonlyArray<PackageExports> | PackageExportsMap;
 
-export const PackageExportsSchema: Schema.Schema<PackageExports> = Schema.suspend(() =>
+export const PackageExportsSchema: Schema.Codec<PackageExports> = Schema.suspend((): Schema.Codec<PackageExports> =>
   Schema.Union([
     Schema.String,
     Schema.Null,
@@ -72,7 +72,7 @@ const sources = (target: string): string[] => {
 export const candidates = (pkg: Package, subpath: string): string[] => {
   const main = subpath === "." ? [pkg.source, pkg.types, pkg.module, pkg.main].filter((value): value is string => value !== undefined) : [];
   const rest = subpath === "." ? "index" : subpath.slice(2);
-  const declared = [...exported(pkg.exports, subpath), ...main].flatMap(sources);
+  const declared = [...exported(pkg.exports ?? null, subpath), ...main].flatMap(sources);
   return [...declared, `./src/${rest}`, `./${rest}`];
 };
 
