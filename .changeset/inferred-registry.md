@@ -2,4 +2,4 @@
 "pi-edges": patch
 ---
 
-Resolve inferred registry paths during linking, exclude test sources from init suggestions, and report the package version in the CLI.
+Stop generating project-file registry entries and rely on call-graph propagation; exclude test sources from init suggestions and report the package version in the CLI.
