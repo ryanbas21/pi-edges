@@ -13,7 +13,8 @@ export type Brand<Value, Name extends string> = Value & { readonly __brand: Name
 const NonEmptyIdentity = Schema.String.check(Schema.isNonEmpty());
 export const FilePathSchema = NonEmptyIdentity.pipe(Schema.brand("FilePath"));
 export type FilePath = typeof FilePathSchema.Type;
-export const FunctionNameSchema = NonEmptyIdentity.pipe(Schema.brand("FunctionName"));
+// Empty names are the explicit module-scope identity used for top-level effects.
+export const FunctionNameSchema = Schema.Union([Schema.Literal(""), NonEmptyIdentity]).pipe(Schema.brand("FunctionName"));
 export type FunctionName = typeof FunctionNameSchema.Type;
 export const FunctionDesignIdSchema = NonEmptyIdentity.pipe(Schema.brand("FunctionDesignId"));
 export type FunctionDesignId = typeof FunctionDesignIdSchema.Type;
