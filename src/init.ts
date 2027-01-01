@@ -174,7 +174,7 @@ export const renderInitSummary = (config: InferredConfig): string =>
     "",
     "Boundary rules:",
     ...(config.boundaries.length
-      ? config.boundaries.map((rule) => `  ${rule.name}: ${rule.include.join(", ")} forbids ${rule.forbid.join(", ")}\\n    ${rule.message}`)
+      ? config.boundaries.map((rule) => `  ${rule.name}: ${rule.include.join(", ")} forbids ${rule.forbid.join(", ")}\n    ${rule.message}`)
       : ["  none inferred (no recognized filename conventions)"]),
     "",
     "Effect registry (your I/O wrappers, so their importers are recognized):",
@@ -184,7 +184,7 @@ export const renderInitSummary = (config: InferredConfig): string =>
     "to list what is already there, then decide exception vs cleanup yourself.",
     "If build output sits next to source, add it to .gitignore (e.g. lib/**/*.js, lib/**/*.js.map)",
     "so compiled emit does not drown the edge counts.",
-  ].join("\\n");
+  ].join("\n");
 
 /**
  * Write the inferred configuration to `.pi/edges.json` and return the review summary.
@@ -201,6 +201,6 @@ export const writeInferredConfig = (cwd: string, config: InferredConfig) =>
     const path = yield* Path.Path;
     const directory = path.join(cwd, ".pi");
     if (!(yield* fs.exists(directory))) yield* fs.makeDirectory(directory);
-    yield* fs.writeFileString(path.join(directory, "edges.json"), `${JSON.stringify(config, null, 2)}\\n`);
+    yield* fs.writeFileString(path.join(directory, "edges.json"), `${JSON.stringify(config, null, 2)}\n`);
     return renderInitSummary(config);
   });
