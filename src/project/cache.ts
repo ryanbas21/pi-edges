@@ -51,6 +51,8 @@ const decodeStoredFacts = (facts: StoredFacts): Facts => ({
         };
       case "StarExport":
         return { ...item, specifier: asModuleSpecifier(item.specifier) };
+      case "DefaultExport":
+        return { ...item, fn: asFunctionName(item.fn) };
     }
   }),
 });
@@ -73,6 +75,8 @@ const encodeStoredFacts = (facts: Facts): StoredFacts => ({
         };
       case "StarExport":
         return { ...item, specifier: String(item.specifier) };
+      case "DefaultExport":
+        return { ...item, fn: String(item.fn) };
     }
   }),
 });
