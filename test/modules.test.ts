@@ -49,7 +49,6 @@ test("named default declarations and identifier assignments are represented as d
     { _tag: "DefaultExport", name: "default", fn: "save" },
   ]);
   expect(namedExports(parse("const save = () => fetch('/x'); export default save;"))).toEqual([
-    { _tag: "LocalExport", name: "save", fn: "save" },
     { _tag: "DefaultExport", name: "default", fn: "save" },
   ]);
 });
