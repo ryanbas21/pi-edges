@@ -51,10 +51,9 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       const path = yield* Path.Path;
       const config = yield* readProjectConfig(cwd);
       const { edges } = yield* link(snapshot);
-      const document = config._tag === "Valid" ? config.config : undefined;
-      const status = !document ? config._tag : document.enabled ? "Valid" : "Disabled";
-      const boundaries = document?.enabled ? document.boundaries : [];
-      const suppressions = document?.enabled ? document.suppressions : [];
+      const status = config === undefined ? "Missing" : config.enabled ? "Configured" : "Disabled";
+      const boundaries = config?.enabled ? config.boundaries : [];
+      const suppressions = config?.enabled ? config.suppressions : [];
       const violations = checkBoundaries(edges, boundaries, (file) => path.relative(cwd, file));
       return {
         config: status,
@@ -72,7 +71,7 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
     /** Accept the current unsuppressed findings. Returns how many were recorded. */
     const acceptBaseline = Effect.fn("EdgeProject.acceptBaseline")(function*(cwd: string, snapshot: Snapshot) {
       const { config, active } = yield* violationsIn(cwd, snapshot);
-      if (config !== "Valid") return yield* Effect.fail(new Error(`Cannot write a baseline while project config is ${config.toLowerCase()}.`));
+      if (config !== "Configured") return yield* Effect.fail(new Error(`Cannot write a baseline while project config is ${config.toLowerCase()}.`));
       const baseline = createBaseline(active);
       yield* writeBaseline(cwd, baseline);
       return baseline.entries.length;
