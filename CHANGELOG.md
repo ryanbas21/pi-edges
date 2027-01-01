@@ -1,5 +1,15 @@
 # pi-edges
 
+## 0.5.1
+
+### Patch Changes
+
+- [#65](https://github.com/ryanbas21/pi-edges/pull/65) [`a51c329`](https://github.com/ryanbas21/pi-edges/commit/a51c32964f07165308fef2f489bbf77a17f3820f) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Cache rework from iteration feedback on [#62](https://github.com/ryanbas21/pi-edges/issues/62):
+  
+  - Cache keys hash only the `effects` registry, so tuning boundary rules or suppressions no longer re-analyzes every file.
+  - `makeCache` now exposes `beginIndex(cwd)`: the project config and analyzer version are read once per indexing pass instead of once per file, and the analyzer version is recomputed per pass (previously memoized for the process), so editing pi-edges itself takes effect on the next reindex in a live session.
+  - Full indexes prune orphaned on-disk cache entries for deleted or renamed files.
+
 ## 0.5.0
 
 ### Minor Changes
