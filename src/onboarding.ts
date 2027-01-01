@@ -14,6 +14,9 @@ export const NO_CONFIG_ADVICE =
 export const DISABLED_NOTICE =
   "pi-edges boundaries are disabled for this project (.pi/edges.json has \"enabled\": false). Delete that file or run `/edges init` after editing it to re-enable.";
 
+export const INVALID_CONFIG_NOTICE =
+  "pi-edges: .pi/edges.json is invalid. Fix the reported schema error before running checks; it was not treated as an empty valid configuration.";
+
 export const ADVISORY_NOTICE =
   "Advisory mode: recognized effects only, no boundary verdicts (not a clean pass).";
 
@@ -27,5 +30,6 @@ export const ADVISORY_NOTICE =
  */
 export const unconfiguredMessage = (state: ConfigState): string | undefined => {
   if (state === "missing" || state === "empty") return NO_CONFIG_ADVICE;
-  return state === "disabled" ? DISABLED_NOTICE : undefined;
+  if (state === "disabled") return DISABLED_NOTICE;
+  return state === "invalid" ? INVALID_CONFIG_NOTICE : undefined;
 };
