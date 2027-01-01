@@ -55,14 +55,15 @@ export const namedExports = (file: ts.SourceFile): Export[] =>
         : undefined;
       if (!statement.exportClause) return specifier === undefined ? [] : [{ _tag: "StarExport", specifier }];
       if (!ts.isNamedExports(statement.exportClause)) return [];
-      return statement.exportClause.elements.filter((element) => !element.isTypeOnly).map((element) => {
+      return statement.exportClause.elements.filter((element) => !element.isTypeOnly).flatMap((element): Export[] => {
         const name = asBindingName(element.name.text);
         const local = asBindingName((element.propertyName ?? element.name).text);
-        if (specifier !== undefined) return { _tag: "ReExport", name, imported: local, specifier };
+        if (specifier !== undefined) return [{ _tag: "ReExport", name, imported: local, specifier }];
         const imported = namedImports(file).find((item) => item.local === local);
+        if (imported?._tag === "NamespaceImport") return [];
         return imported?._tag === "NamedImport"
-          ? { _tag: "ReExport", name, imported: imported.imported, specifier: imported.specifier }
-          : { _tag: "LocalExport", name, fn: asFunctionName(local) };
+          ? [{ _tag: "ReExport", name, imported: imported.imported, specifier: imported.specifier }]
+          : [{ _tag: "LocalExport", name, fn: asFunctionName(local) }];
       });
     }
     if (!isExported(statement)) return [];
