@@ -64,6 +64,18 @@ test("resolves an imported class constructor", () => {
     .toEqual([["/node_modules/@scope/client/index.js#Client.constructor()", "network"]]);
 });
 
+test("project-local imported functions propagate effects without tainting pure exports", () => {
+  const files = {
+    "/app.ts": "import { load, add } from './http'; export const viaLoad = () => load(); export const viaAdd = () => add(1, 2);",
+    "/http.ts": "export const load = () => fetch('/x'); export const add = (a: number, b: number) => a + b;",
+  };
+  const project = new Map(Object.entries(files).map(([path, source]) => [path, analyze(path, source)]));
+  const graph = link(project, (from, spec) => posix.join(posix.dirname(from), spec));
+  const appEdges = graph.get("/app.ts") ?? [];
+  expect(appEdges.filter((edge) => edge.fn === "viaLoad").map((edge) => edge.category)).toEqual(["network"]);
+  expect(appEdges.some((edge) => edge.fn === "viaAdd")).toBe(false);
+});
+
 test("an imported effect module is not also unknown", () => {
   const facts = analyze("/a.ts", "import { readFile } from 'node:fs'; export const f = () => readFile('x');");
   expect(facts.pending).toEqual([]);
