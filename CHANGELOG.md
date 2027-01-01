@@ -1,5 +1,19 @@
 # pi-edges
 
+## 0.6.0
+
+### Minor Changes
+
+- [#101](https://github.com/ryanbas21/pi-edges/pull/101) [`790f69d`](https://github.com/ryanbas21/pi-edges/commit/790f69d61ff65d82b2189e5efa4390455efedb80) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Report writes to state a function did not create (parameters, module and closure state, imports, `this`) in a new `mutation` category. Resolve built-in methods such as `find`, `then` and `getTime` when syntax shows the receiver's type, instead of reporting them as `unknown`.
+  
+  Generated `utilities` and `interfaces` rules now forbid `mutation`. Run `pi-edges baseline` again if you have one.
+
+- [#99](https://github.com/ryanbas21/pi-edges/pull/99) [`0d3bbb3`](https://github.com/ryanbas21/pi-edges/commit/0d3bbb3326b2c0495bb70f5df1ae6791aad4b579) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Edges in Effect code are now where an Effect is run: `Effect.run*`, `ManagedRuntime` runs and `runMain`, reported in the new `run` category. Work deferred inside `Effect`, `Stream`, `Sink`, `Channel` or `Layer` callbacks, including `Console`, `Clock`, `Random` and service use, is no longer reported.
+  
+  Also report effects that previously came back clean: ambient functions passed as values (`xs.map(fetch)`), destructured globals (`const { env } = process`) and string element access (`process["env"]`).
+  
+  Run `pi-edges baseline` again if you have one, and update any boundary rules that relied on the old Effect findings.
+
 ## 0.5.4
 
 ### Patch Changes
