@@ -1,5 +1,2 @@
-// Replaces Effect's default console logger, so each host decides where warnings go.
-import { Logger } from "effect";
-
-export const loggerLayer = (write: (message: string) => void) =>
-  Logger.layer([Logger.make(({ message }) => write(String(message)))]);
+// Compatibility entry point; implementation lives in integration.
+export * from "./integration/logger.js";
