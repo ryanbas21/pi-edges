@@ -1,5 +1,13 @@
 # pi-edges
 
+## 0.5.3
+
+### Patch Changes
+
+- [#80](https://github.com/ryanbas21/pi-edges/pull/80) [`ab805d7`](https://github.com/ryanbas21/pi-edges/commit/ab805d7ef5b53f263c23a8e587a9ac9baafba29d) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Stop generating project-file registry entries and rely on call-graph propagation; exclude test sources from init suggestions and report the package version in the CLI.
+
+- [#85](https://github.com/ryanbas21/pi-edges/pull/85) [`17f04c8`](https://github.com/ryanbas21/pi-edges/commit/17f04c848ff74fd40014c576720ec4dce34efa1d) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Resolve calls through namespace imports across project modules, including re-exports.
+
 ## 0.5.2
 
 ### Patch Changes
