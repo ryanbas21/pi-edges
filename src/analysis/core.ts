@@ -343,7 +343,8 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const namespaceMember = (ref: ts.Expression): ref is ts.PropertyAccessExpression =>
     ts.isPropertyAccessExpression(ref) &&
     ts.isIdentifier(ref.expression) &&
-    namespaceImports.has(asBindingName(ref.expression.text));
+    namespaceImports.has(asBindingName(ref.expression.text)) &&
+    !shadowsImported(ref.expression.text, ref);
   const isPendingImport = (scope: ReadonlyArray<string>) => (ref: ts.Expression) =>
     isImported(scope)(ref) || namespaceMember(ref);
   const pending = visits.flatMap(({ node, scope }) =>
