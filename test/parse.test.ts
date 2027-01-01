@@ -44,9 +44,12 @@ test.each([
   expect(parseMutation(tool, input)._tag).toBe(tag);
 });
 
-test("parses /edges arguments", () => {
+test("parses /edges arguments into supported command variants", () => {
   expect(parseEdgesCommand("")).toEqual({ _tag: "overview" });
   expect(parseEdgesCommand("file src/a.ts")).toEqual({ _tag: "file", path: "src/a.ts" });
   expect(parseEdgesCommand("file")._tag).toBe("usage");
+  expect(parseEdgesCommand("config skip")).toEqual({ _tag: "config", setting: "skip" });
+  expect(parseEdgesCommand("config unknown")).toEqual({ _tag: "usage", message: "Usage: /edges config skip" });
+  expect(parseEdgesCommand("config skip extra")._tag).toBe("usage");
   expect(parseEdgesCommand("nope")._tag).toBe("usage");
 });
