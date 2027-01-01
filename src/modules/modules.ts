@@ -65,6 +65,10 @@ export const importedNameOf = (name: ImportedName): string => {
       return name.name;
     case "Default":
       return "default";
+    default: {
+      const exhaustive: never = name;
+      return exhaustive;
+    }
   }
 };
 
