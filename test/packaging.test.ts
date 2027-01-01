@@ -3,11 +3,17 @@ import { describe, expect, it } from "vitest";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 
+const sourceFiles = (directory: string): string[] =>
+  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = `${directory}/${entry.name}`;
+    return entry.isDirectory() ? sourceFiles(path) : [path];
+  });
+
 describe("packaging", () => {
   // The barrel loads NodeRedis, whose `redis` peer pi does not install.
   it("never imports the @effect/platform-node barrel", () => {
-    for (const file of readdirSync("src")) {
-      expect(readFileSync(`src/${file}`, "utf8")).not.toMatch(/["']@effect\/platform-node["']/);
+    for (const file of sourceFiles("src")) {
+      expect(readFileSync(file, "utf8")).not.toMatch(/["']@effect\/platform-node["']/);
     }
   });
 
