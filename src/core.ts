@@ -2,7 +2,7 @@ import ts from "typescript";
 import { boundValue, loadedModule, type Source } from "./bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "./effect-library.js";
 import { taint } from "./graph.js";
-import { type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "./edge.js";
+import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "./edge.js";
 import { type Export, type Import, namedExports, namedImports } from "./modules.js";
 import { effectImports, isPure, rootName } from "./pure.js";
 
@@ -323,8 +323,8 @@ export interface Facts {
 export const edgesOf = (path: string, { edges, calls, pending }: Facts): Edge[] => {
   const found = [...edges, ...pending.map((p) => unresolved(p.from, p.local, p.line))];
   const inherited = taint(
-    found.map((e) => ({ at: { file: path, fn: e.fn }, category: e.category })),
-    calls.map((c) => ({ from: { file: path, fn: c.from }, to: { file: path, fn: c.to }, line: c.line })),
+    found.map((e) => ({ at: functionId(path, e.fn), category: e.category })),
+    calls.map((c) => ({ from: functionId(path, c.from), to: functionId(path, c.to), line: c.line })),
   );
   return [...found, ...inherited.map((i) => i.edge)];
 };
