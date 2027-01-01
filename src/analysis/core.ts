@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { asBindingName, asModuleSpecifier, BindingNameSchema, ModuleSpecifierSchema, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../effects/effect-library.js";
 import { taint } from "../graph/graph.js";
-import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
+import { functionId, type Category, type Direct, EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
 import { type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
 import { effectImports, isPure, rootName } from "../effects/pure.js";
 
