@@ -28,7 +28,7 @@ test("init infers boundary rules from filename conventions without project-file 
   ]);
   const utilities = config.boundaries[0]!;
   expect(utilities.include).toContain("**/*.utilities.ts");
-  expect(utilities.forbid).toEqual(["network", "fs", "storage", "dom", "process", "console"]);
+  expect(utilities.forbid).toEqual(["network", "fs", "storage", "dom", "process", "console", "mutation"]);
   expect(utilities.message).toContain("*.effects.ts");
   expect(config.effects).toEqual([]);
 });

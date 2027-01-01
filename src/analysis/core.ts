@@ -6,6 +6,7 @@ import { taint } from "../graph/graph.js";
 import { functionId, type Category, DirectSchema, UnresolvedSchema, type Direct, EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
 import { ExportSchema, ImportSchema, type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
 import { effectImports, isPure, rootName } from "../effects/pure.js";
+import { isTypedRead, writeReach, written } from "../effects/writes.js";
 
 export * from "../effects/edge.js";
 
@@ -128,7 +129,7 @@ function* walk(node: ts.Node, file: ts.SourceFile, outer: ReadonlyArray<string> 
   for (const child of node.getChildren(file)) yield* walk(child, file, scope);
 }
 
-type Match = Pick<Direct, "primitive" | "category" | "confidence">;
+type Match = Pick<Direct, "primitive" | "category" | "confidence" | "contained">;
 
 const match = (primitive: string, category: EffectCategory | undefined): Match | undefined =>
   category && { primitive, category, confidence: "high" };
@@ -158,7 +159,30 @@ const propertyCategory = (full: string, importedCategory: EffectCategory | undef
   return importedCategory;
 };
 
+// `process.env.X = ...` and `document.title = ...` already have a category.
+const isPlatformGlobal = (target: ts.Expression): boolean => {
+  const full = target.getText().replace(/^(?:globalThis|window)\./, "");
+  return propertyCategory(full, undefined) !== undefined && !isShadowed(full.split(".")[0]!, target);
+};
+
+const mutation = (node: ts.Node): Match | undefined => {
+  const reaches = written(node).flatMap((target) => {
+    const reach = isPlatformGlobal(target) ? undefined : writeReach(target, ts.isCallExpression(node));
+    return reach ? [reach] : [];
+  });
+  if (reaches.length === 0) return undefined;
+  const shown = ts.isCallExpression(node) ? node.expression : node;
+  return {
+    primitive: shown.getText().replace(/\s+/g, " ").slice(0, 40),
+    category: "mutation",
+    confidence: "high",
+    contained: !reaches.includes("shared"),
+  };
+};
+
 const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source, modules: EffectModules): Match | undefined => {
+  const write = mutation(node);
+  if (write) return write;
   // An ambient effectful function handed to someone else: `urls.map(fetch)`.
   if (ts.isIdentifier(node) && (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
     node.parent.arguments?.includes(node) && !isDeferringCall(node.parent, modules) && !isShadowed(node.text, node)) {
@@ -325,11 +349,13 @@ export const FactsSchema = Schema.Struct({
 });
 export type Facts = typeof FactsSchema.Type;
 
+export const inheritable = (edge: Edge): boolean => !(edge._tag === "Direct" && edge.contained);
+
 // One file on its own: imported calls stay unknown.
 export const edgesOf = (path: string, { edges, calls, pending }: Facts): Edge[] => {
   const found = [...edges, ...pending.map((p) => unresolved(p.from, p.local, p.line))];
   const inherited = taint(
-    found.map((e) => ({ at: functionId(path, e.fn), category: e.category })),
+    found.filter(inheritable).map((e) => ({ at: functionId(path, e.fn), category: e.category })),
     calls.map((c) => ({ from: functionId(path, c.from), to: functionId(path, c.to), line: c.line })),
   );
   return [...found, ...inherited.map((i) => i.edge)];
@@ -396,7 +422,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     const known =
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
       matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
-      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || namespaceMember(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
+      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || namespaceMember(callee) || isPure(callee, ts.isNewExpression(node)) || isTypedRead(callee) || written(node).length > 0 || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
     return [unresolved(qualified(scope), name, lineOf(node))];

@@ -106,7 +106,10 @@ The analyzer currently recognizes these effect categories:
 | `dom` | browser document, navigator and location APIs |
 | `console` | console access |
 | `run` | Recognized Effect-TS execution boundaries such as `Effect.run*`, `ManagedRuntime` runs and `runMain` (library-specific recognition) |
+| `mutation` | writes to parameters, module or closure state, imports and `this` outside a constructor; mutating your own locals is not reported |
 | `unknown` | calls the syntactic analyzer cannot confidently classify |
+
+Methods such as `sort`, `push`, `find` or `then` are resolved only when an annotation, literal or `new` shows that the receiver is a built-in type. Callers inherit writes to module state, imports and globals; writes to parameters, closure state and `this` are reported only on the function that does them. Writes through a local alias (`const u = arg.user; u.name = "x"`) are not detected.
 
 `require()` and dynamic `import()` of a recognized module count the same as a static import.
 
