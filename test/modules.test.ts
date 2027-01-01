@@ -23,7 +23,7 @@ test("module imports retain branded local names, imported names and specifiers",
 test("module exports preserve local, re-export and star-export distinctions", () => {
   const file = parse('import { readFileSync as read } from "node:fs"; export { read as load }; export * from "./other.js";');
   expect(namedExports(file)).toEqual([
-    { _tag: "LocalExport", name: "load", fn: "read" },
+    { _tag: "ReExport", name: "load", imported: "readFileSync", specifier: "node:fs" },
     { _tag: "StarExport", specifier: "./other.js" },
   ]);
 });
