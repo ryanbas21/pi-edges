@@ -53,7 +53,7 @@ const findExport = (
 
   if (explicit.length > 1) return { _tag: "AmbiguousExport", candidates: [] };
   const selected = explicit[0];
-  if (selected?._tag === "LocalExport") return { _tag: "Resolved", file, fn: selected.fn };
+  if (selected?._tag === "LocalExport" || selected?._tag === "DefaultExport") return { _tag: "Resolved", file, fn: selected.fn };
   if (selected?._tag === "ReExport") {
     const target = resolve(file, selected.specifier);
     return target ? findExport(project, resolve, target, selected.imported, nextSeen) : missingExport;
@@ -131,7 +131,7 @@ export const linkDetailed = (
       const specifier = imported?.specifier ?? "";
       const target = imported ? resolve(file, imported.specifier) : undefined;
       const resolution: ExportResolution = target && imported
-        ? findExport(project, resolve, target, imported._tag === "NamedImport" ? imported.imported : pending.member ?? "")
+        ? findExport(project, resolve, target, imported._tag === "NamedImport" ? imported.imported : imported._tag === "DefaultImport" ? "default" : pending.member ?? "")
         : missingExport;
 
       if (resolution._tag === "Resolved" && imported) {
