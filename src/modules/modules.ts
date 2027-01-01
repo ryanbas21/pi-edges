@@ -8,7 +8,7 @@ const ImportedNameSchema = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal("Named"), name: BindingNameSchema }),
   Schema.Struct({ _tag: Schema.Literal("Default") }),
 ]);
-type ImportedName = typeof ImportedNameSchema.Type;
+export type ImportedName = typeof ImportedNameSchema.Type;
 
 export const ImportSchema = Schema.Union([
   Schema.Struct({
@@ -57,7 +57,7 @@ export type Export = typeof ExportSchema.Type;
 const parseImport = Schema.decodeUnknownSync(ImportSchema);
 const parseExport = Schema.decodeUnknownSync(ExportSchema);
 
-const importedName = (name: ImportedName): string => {
+export const importedNameOf = (name: ImportedName): string => {
   switch (name._tag) {
     case "Named":
       return name.name;
@@ -200,5 +200,3 @@ export const namedExports = (file: ts.SourceFile): Export[] => {
   });
 };
 
-// Kept as a projection for consumers that need the string form at the resolver boundary.
-export const importedNameOf = (name: ImportedName): string => importedName(name);
