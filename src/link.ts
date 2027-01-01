@@ -1,6 +1,7 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
 import type { Facts } from "./core.js";
 import { functionId, type Edge, type FunctionId, unresolved } from "./edge.js";
+import type { Export } from "./modules.js";
 import { type Call, taint } from "./graph.js";
 import { candidates, findPackage, type Package } from "./workspace.js";
 
@@ -10,40 +11,79 @@ export type Join = (fromFile: string, specifier: string) => string;
 const SUFFIXES = ["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js"];
 
 const resolveFile = (target: string, project: Project): string | undefined => {
-  // NodeNext code imports "./x.js" for a file that is x.ts on disk.
   const stems = [target, target.replace(/\.([cm]?)js(x?)$/, ".$1ts$2")];
-  return stems.flatMap((stem) => SUFFIXES.map((s) => stem + s)).find((file) => project.has(file));
+  return stems.flatMap((stem) => SUFFIXES.map((suffix) => stem + suffix)).find((file) => project.has(file));
 };
 
-// Follow re-exports to the file that defines `name`. `seen` stops cycles.
 type Resolve = (from: string, specifier: string) => string | undefined;
+type ResolvedExport = Readonly<{ _tag: "Resolved"; file: string; fn: string }>;
+type ExportResolution =
+  | ResolvedExport
+  | Readonly<{ _tag: "MissingExport" }>
+  | Readonly<{ _tag: "AmbiguousExport"; candidates: ReadonlyArray<ResolvedExport> }>
+  | Readonly<{ _tag: "CyclicExport" }>;
 
+const missingExport: ExportResolution = { _tag: "MissingExport" };
+
+export type ImportResolution =
+  | Readonly<{ _tag: "Resolved"; from: FunctionId; local: string; specifier: string; line: number; target: FunctionId }>
+  | Readonly<{ _tag: "MissingModule"; from: FunctionId; local: string; specifier: string; line: number }>
+  | Readonly<{ _tag: "MissingExport"; from: FunctionId; local: string; specifier: string; line: number }>
+  | Readonly<{ _tag: "AmbiguousExport"; from: FunctionId; local: string; specifier: string; line: number; candidates: ReadonlyArray<FunctionId> }>
+  | Readonly<{ _tag: "CyclicExport"; from: FunctionId; local: string; specifier: string; line: number }>;
+
+const unique = (matches: ReadonlyArray<ResolvedExport>): ResolvedExport[] =>
+  [...new Map(matches.map((match) => [JSON.stringify([match.file, match.fn]), match])).values()];
+
+/** Resolve an export without conflating absence, ambiguity, and a re-export cycle. */
 const findExport = (
   project: Project,
   resolve: Resolve,
   file: string,
   name: string,
-  seen: Set<string> = new Set(),
-): { file: string; fn: string } | undefined => {
-  if (seen.has(`${file}#${name}`)) return undefined;
-  seen.add(`${file}#${name}`);
+  seen: ReadonlySet<string> = new Set(),
+): ExportResolution => {
+  const key = JSON.stringify([file, name]);
+  if (seen.has(key)) return { _tag: "CyclicExport" };
+  const nextSeen = new Set(seen).add(key);
   const exports = project.get(file)?.exports ?? [];
-  const follow = (specifier: string, next: string) => {
-    const target = resolve(file, specifier);
-    return target ? findExport(project, resolve, target, next, seen) : undefined;
-  };
-  const own = exports.find((e) => e.name === name);
-  if (own) return own.specifier === undefined ? { file, fn: own.fn } : follow(own.specifier, own.fn);
-  for (const star of exports) {
-    if (star.name !== "*" || !star.specifier) continue;
-    const found = follow(star.specifier, name);
-    if (found) return found;
+  const explicit = exports.filter((entry) =>
+    entry._tag !== "StarExport" && entry.name === name,
+  );
+
+  if (explicit.length > 1) return { _tag: "AmbiguousExport", candidates: [] };
+  const selected = explicit[0];
+  if (selected?._tag === "LocalExport") return { _tag: "Resolved", file, fn: selected.fn };
+  if (selected?._tag === "ReExport") {
+    const target = resolve(file, selected.specifier);
+    return target ? findExport(project, resolve, target, selected.imported, nextSeen) : missingExport;
   }
-  return undefined;
+
+  const starResults = exports.flatMap((entry: Export) => {
+    if (entry._tag !== "StarExport") return [];
+    const target = resolve(file, entry.specifier);
+    return target ? [findExport(project, resolve, target, name, nextSeen)] : [];
+  });
+  const matches = unique(starResults.flatMap((result) =>
+    result._tag === "Resolved" ? [result] :
+    result._tag === "AmbiguousExport" ? result.candidates : [],
+  ));
+  const hasAmbiguous = starResults.some((result) => result._tag === "AmbiguousExport");
+  if (hasAmbiguous || matches.length > 1) return { _tag: "AmbiguousExport", candidates: matches };
+  if (matches.length === 1) return matches[0]!;
+  return starResults.some((result) => result._tag === "CyclicExport")
+    ? { _tag: "CyclicExport" }
+    : missingExport;
 };
 
 // The file a specifier points at, for relative paths and workspace packages.
-const resolveModule = (project: Project, packages: ReadonlyArray<Package>, join: Join, from: string, specifier: string) => {
+const resolveModule = (
+  project: Project,
+  packages: ReadonlyArray<Package>,
+  join: Join,
+  from: string,
+  specifier: string,
+): string | undefined => {
   if (specifier.startsWith(".")) return resolveFile(join(from, specifier), project);
   const found = findPackage(packages, specifier);
   if (!found) return undefined;
@@ -55,8 +95,9 @@ const resolveModule = (project: Project, packages: ReadonlyArray<Package>, join:
 };
 
 export interface LinkedProject {
-  edges: ReadonlyMap<string, ReadonlyArray<Edge>>;
-  calls: ReadonlyArray<Call>;
+  readonly edges: ReadonlyMap<string, ReadonlyArray<Edge>>;
+  readonly calls: ReadonlyArray<Call>;
+  readonly importResolutions: ReadonlyArray<ImportResolution>;
 }
 
 export const linkDetailed = (
@@ -68,32 +109,62 @@ export const linkDetailed = (
   const id = (file: string, fn: string): FunctionId => functionId(file, fn);
   const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
   const calls: Call[] = [];
+  const importResolutions: ImportResolution[] = [];
   const knownFunctions = (file: string) => {
     const names = new Set((project.get(file)?.calls ?? []).map((call) => call.to));
     for (const edge of project.get(file)?.edges ?? []) names.add(edge.fn);
     return names;
   };
+
   for (const [file, facts] of project) {
     const own = result.get(file)!;
-    for (const edge of facts.edges) own.push(edge);
-    calls.push(...facts.calls.map((c) => ({ from: id(file, c.from), to: id(file, c.to), line: c.line })));
-    for (const { from, local, line, construction } of facts.pending) {
-      const imported = facts.imports.find((i) => i.local === local);
+    own.push(...facts.edges);
+    calls.push(...facts.calls.map((call) => ({
+      from: id(file, call.from),
+      to: id(file, call.to),
+      line: call.line,
+    })));
+
+    for (const pending of facts.pending) {
+      const imported = facts.imports.find((item) => item.local === pending.local);
+      const from = id(file, pending.from);
+      const specifier = imported?.specifier ?? "";
       const target = imported ? resolve(file, imported.specifier) : undefined;
-      const found = target && imported ? findExport(project, resolve, target, imported.name) : undefined;
-      if (found) {
-        // `new f()` runs `f.constructor` if there is one. Exported classes already
-        // point at theirs; anything else constructed is just called.
-        const constructor = `${found.fn}.constructor`;
-        const fn = construction && knownFunctions(found.file).has(constructor) ? constructor : found.fn;
-        calls.push({ from: id(file, from), to: id(found.file, fn), line });
-      } else own.push(unresolved(from, local, line));
+      const resolution: ExportResolution = target && imported
+        ? findExport(project, resolve, target, imported.imported)
+        : missingExport;
+
+      if (resolution._tag === "Resolved" && imported) {
+        const constructor = `${resolution.fn}.constructor`;
+        const fn = pending.construction && knownFunctions(resolution.file).has(constructor)
+          ? constructor
+          : resolution.fn;
+        const to = id(resolution.file, fn);
+        calls.push({ from, to, line: pending.line });
+        importResolutions.push({ _tag: "Resolved", from, local: pending.local, specifier, line: pending.line, target: to });
+      } else {
+        own.push(unresolved(pending.from, pending.local, pending.line));
+        if (!imported || !target) {
+          importResolutions.push({ _tag: "MissingModule", from, local: pending.local, specifier, line: pending.line });
+        } else if (resolution._tag === "AmbiguousExport") {
+          importResolutions.push({
+            _tag: "AmbiguousExport", from, local: pending.local, specifier, line: pending.line,
+            candidates: resolution.candidates.map((candidate) => id(candidate.file, candidate.fn)),
+          });
+        } else if (resolution._tag === "CyclicExport") {
+          importResolutions.push({ _tag: "CyclicExport", from, local: pending.local, specifier, line: pending.line });
+        } else {
+          importResolutions.push({ _tag: "MissingExport", from, local: pending.local, specifier, line: pending.line });
+        }
+      }
     }
   }
+
   const known = [...result].flatMap(([file, edges]) =>
-    edges.map((e) => ({ at: id(file, e.fn), category: e.category })));
+    edges.map((edge) => ({ at: id(file, edge.fn), category: edge.category })),
+  );
   for (const { file, edge } of taint(known, calls)) result.get(file)?.push(edge);
-  return { edges: result, calls };
+  return { edges: result, calls, importResolutions };
 };
 
 export const link = (
