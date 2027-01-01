@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
-import { effectRule } from "../analysis/core.js";
+import { effectRule, EffectRuleInputSchema, EffectRuleSchema } from "../analysis/core.js";
 import { AnalysisError } from "./errors.js";
-import { Category, EffectCategory } from "../effects/edge.js";
+import { Category } from "../effects/edge.js";
 import { BindingNameSchema, ModuleSpecifierSchema } from "../bindings/bindings.js";
 import { glob } from "./glob.js";
 
@@ -50,22 +50,11 @@ const NormalizedBoundarySuppression = Schema.Struct({
 
 const ConfigDocument = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
-  effects: Schema.optionalKey(Schema.Array(Schema.Struct({
-    module: Schema.String,
-    imports: Schema.optionalKey(Schema.Array(Schema.String)),
-    category: Schema.Literals(EffectCategory),
-  }))),
+  effects: Schema.optionalKey(Schema.Array(EffectRuleInputSchema)),
   boundaries: Schema.optionalKey(Schema.Array(BoundaryRule)),
   suppressions: Schema.optionalKey(Schema.Array(BoundarySuppression)),
 });
 const ConfigJson = Schema.fromJsonString(ConfigDocument);
-
-const EffectRuleSchema = Schema.Struct({
-  module: ModuleSpecifierSchema,
-  imports: Schema.optionalKey(Schema.Array(BindingNameSchema)),
-  category: Schema.Literals(EffectCategory),
-});
-export type EffectRule = typeof EffectRuleSchema.Type;
 
 export const ProjectConfigSchema = Schema.Struct({
   enabled: Schema.Boolean,
