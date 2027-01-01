@@ -5,8 +5,7 @@ import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, type Facts } from "../analysis/core.js";
-import { asFunctionName, EffectCategory } from "../effects/edge.js";
-import { asBindingName, asModuleSpecifier } from "../bindings/bindings.js";
+import { EffectCategory } from "../effects/edge.js";
 import { ImportSchema, ExportSchema } from "../modules/modules.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
@@ -21,7 +20,7 @@ const Entry = Schema.fromJsonString(
       ])),
       calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
       pending: Schema.Array(
-        Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean) }),
+        Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean), member: Schema.optionalKey(Schema.String) }),
       ),
       imports: Schema.Array(ImportSchema),
       exports: Schema.Array(ExportSchema),
@@ -29,61 +28,7 @@ const Entry = Schema.fromJsonString(
   }),
 );
 
-type StoredEntry = typeof Entry.Type;
-type StoredFacts = StoredEntry["facts"];
 type CachedEntry = Readonly<{ key: string; facts: Facts }>;
-
-const decodeStoredFacts = (facts: StoredFacts): Facts => ({
-  ...facts,
-  imports: facts.imports.map((item) => item._tag === "NamedImport"
-    ? { ...item, local: asBindingName(item.local), imported: asBindingName(item.imported), specifier: asModuleSpecifier(item.specifier) }
-    : { ...item, local: asBindingName(item.local), specifier: asModuleSpecifier(item.specifier) }),
-  exports: facts.exports.map((item) => {
-    switch (item._tag) {
-      case "LocalExport":
-        return { ...item, name: asBindingName(item.name), fn: asFunctionName(item.fn) };
-      case "ReExport":
-        return {
-          ...item,
-          name: asBindingName(item.name),
-          imported: item.imported._tag === "Named"
-            ? { ...item.imported, name: asBindingName(item.imported.name) }
-            : item.imported,
-          specifier: asModuleSpecifier(item.specifier),
-        };
-      case "StarExport":
-        return { ...item, specifier: asModuleSpecifier(item.specifier) };
-      case "DefaultExport":
-        return { ...item, fn: asFunctionName(item.fn) };
-    }
-  }),
-});
-
-const encodeStoredFacts = (facts: Facts): StoredFacts => ({
-  ...facts,
-  imports: facts.imports.map((item) => item._tag === "NamedImport"
-    ? { ...item, local: String(item.local), imported: String(item.imported), specifier: String(item.specifier) }
-    : { ...item, local: String(item.local), specifier: String(item.specifier) }),
-  exports: facts.exports.map((item) => {
-    switch (item._tag) {
-      case "LocalExport":
-        return { ...item, name: String(item.name), fn: String(item.fn) };
-      case "ReExport":
-        return {
-          ...item,
-          name: String(item.name),
-          imported: item.imported._tag === "Named"
-            ? { ...item.imported, name: String(item.imported.name) }
-            : item.imported,
-          specifier: String(item.specifier),
-        };
-      case "StarExport":
-        return { ...item, specifier: String(item.specifier) };
-      case "DefaultExport":
-        return { ...item, fn: String(item.fn) };
-    }
-  }),
-});
 
 type CacheLookup =
   | { readonly _tag: "Missing" }
@@ -94,7 +39,7 @@ const decodeCacheLookup = (value: unknown | undefined): Effect.Effect<CacheLooku
   value === undefined
     ? Effect.succeed({ _tag: "Missing" })
     : Schema.decodeUnknownEffect(Entry)(value).pipe(
-      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry: { key: entry.key, facts: decodeStoredFacts(entry.facts) } })),
+      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry: { key: entry.key, facts: entry.facts } })),
       Effect.orElseSucceed((): CacheLookup => ({ _tag: "Corrupt" })),
     );
 
@@ -179,7 +124,7 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
           }
 
           const facts = yield* attempt("analyzing source", () => analyze(absolute, source, registry));
-          const entry: StoredEntry = { key, facts: encodeStoredFacts(facts) };
+          const entry = { key, facts };
           MutableHashMap.set(memory, absolute, { key, facts });
           yield* onDisk((store) =>
             store.set(".gitignore", "*\n").pipe(
