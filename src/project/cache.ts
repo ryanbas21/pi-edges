@@ -4,27 +4,14 @@ import type { BadArgument, PlatformError } from "effect/PlatformError";
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, type Facts } from "../analysis/core.js";
-import { EffectCategory } from "../effects/edge.js";
-import { ImportSchema, ExportSchema } from "../modules/modules.js";
+import { analyze, FactsSchema, type Facts } from "../analysis/core.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
     key: Schema.String,
-    facts: Schema.Struct({
-      edges: Schema.Array(Schema.Union([
-        Schema.Struct({ _tag: Schema.Literal("Direct"), fn: Schema.String, primitive: Schema.String, category: Schema.Literals(EffectCategory), confidence: Schema.Literal("high"), line: Schema.Number }),
-        Schema.Struct({ _tag: Schema.Literal("Unresolved"), fn: Schema.String, callee: Schema.String, category: Schema.Literal("unknown"), confidence: Schema.Literal("low"), line: Schema.Number }),
-      ])),
-      calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
-      pending: Schema.Array(
-        Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean), member: Schema.optionalKey(Schema.String) }),
-      ),
-      imports: Schema.Array(ImportSchema),
-      exports: Schema.Array(ExportSchema),
-    }),
+    facts: FactsSchema,
   }),
 );
 
