@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import manifest from "../package.json" with { type: "json" };
-import { cliCommand } from "../src/cli.js";
+import { cliCommand } from "../src/integration/cli.js";
 
 const runCheck = (severity: "warning" | "error") => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-edges-check-"));
