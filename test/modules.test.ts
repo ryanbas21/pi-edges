@@ -35,3 +35,21 @@ test("re-exports preserve the original module identity", () => {
     { _tag: "ReExport", name: "read", imported: "readFileSync", specifier: "node:fs" },
   ]);
 });
+
+test("default and mixed imports retain distinct variants", () => {
+  const file = parse('import client, { connect as open } from "./client.js";');
+  expect(namedImports(file)).toEqual([
+    { _tag: "DefaultImport", local: "client", specifier: "./client.js" },
+    { _tag: "NamedImport", local: "open", imported: "connect", specifier: "./client.js" },
+  ]);
+});
+
+test("named default declarations and identifier assignments are represented as default exports", () => {
+  expect(namedExports(parse("export default function save() {}"))).toEqual([
+    { _tag: "DefaultExport", name: "default", fn: "save" },
+  ]);
+  expect(namedExports(parse("const save = () => fetch('/x'); export default save;"))).toEqual([
+    { _tag: "LocalExport", name: "save", fn: "save" },
+    { _tag: "DefaultExport", name: "default", fn: "save" },
+  ]);
+});
