@@ -117,13 +117,12 @@ export const detectPrimitives = (file: string, source: string): ReadonlyArray<De
     a.category.localeCompare(b.category) || a.line - b.line || a.primitive.localeCompare(b.primitive));
 };
 
-// A detected wrapper is registered by its own path so every importer of it is
-// recognized as effectful without hand-writing the registry.
+// A detected wrapper can still be summarized for diagnostics, but init does not
+// persist project-file rules: those functions are analyzed and linked directly.
 export const inferEffects = (sources: Readonly<Record<string, string>>): ReadonlyArray<InferredEffect> =>
   Object.entries(sources).filter(([file]) => !isTestFile(file)).flatMap(([file, source]): InferredEffect[] => {
     const detected = detectPrimitives(file, source);
     const categories = new Set(detected.map((fact) => fact.category));
-    // Filename documents intent only when no concrete primitive was found.
     const shell = stripped(file).match(/\.(effects|https?|storage)$/);
     if (categories.size === 0 && shell) {
       const category = shell[1] === "storage" ? "storage" : shell[1] === "effects" ? undefined : "network";
@@ -133,11 +132,10 @@ export const inferEffects = (sources: Readonly<Record<string, string>>): Readonl
   }).toSorted((a, b) => a.module.localeCompare(b.module) || a.category.localeCompare(b.category));
 
 /**
- * Infer boundary rules from filename conventions and registry entries from the
- * project's own I/O wrappers.
+ * Infer boundary rules from filename conventions. Project-local effects are
+ * resolved by the analyzer's call graph rather than generated registry entries.
  *
- * Returns only conventions actually present in the sources, plus one registry
- * entry per source file and distinct directly detected effect category. The
+ * Returns only conventions actually present in the sources. The
  * result contains no baseline and no suppressions: a first check should expose
  * what is there so a human decides between an exception and a cleanup.
  *
@@ -145,7 +143,7 @@ export const inferEffects = (sources: Readonly<Record<string, string>>): Readonl
  * @returns {InferredConfig} The candidate project configuration.
  * @example
  * inferConfig({ "src/get.effects.ts": "export const get = () => fetch('/x')" })
- * // { enabled: true, effects: [{ module: "src/get.effects.ts", category: "network" }], ... }
+ * // { enabled: true, effects: [], ... }
  * @category Init
  * @since 0.5.0
  */
@@ -161,7 +159,7 @@ export const inferConfig = (sources: Readonly<Record<string, string>>): Inferred
         }]
       : []
   );
-  return { enabled: true, effects: inferEffects(sources), boundaries, suppressions: [] };
+  return { enabled: true, effects: [], boundaries, suppressions: [] };
 };
 
 /**
@@ -183,8 +181,7 @@ export const renderInitSummary = (config: InferredConfig): string =>
       ? config.boundaries.map((rule) => `  ${rule.name}: ${rule.include.join(", ")} forbids ${rule.forbid.join(", ")}\n    ${rule.message}`)
       : ["  none inferred (no recognized filename conventions)"]),
     "",
-    "Effect registry (your I/O wrappers, so their importers are recognized):",
-    ...(config.effects.length ? config.effects.map((e) => `  ${e.module} -> ${e.category}`) : ["  none detected"]),
+    "Project-local effects are resolved through the call graph; no file-path registry entries were generated.",
     "",
     "No baseline was written and nothing was suppressed. Run `pi-edges check` (or /edges check)",
     "to list what is already there, then decide exception vs cleanup yourself.",
