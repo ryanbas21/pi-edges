@@ -5,7 +5,7 @@ import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, type Facts } from "./core.js";
-import { asFunctionName } from "./edge.js";
+import { asFunctionName, EffectCategory } from "./edge.js";
 import { asBindingName, asModuleSpecifier } from "./bindings.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
@@ -196,7 +196,7 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
             Effect.tapError((error) => Effect.logWarning(`[pi-edges] cache write failed for ${absolute}: ${String(error)}`)),
             Effect.ignore,
           );
-          return entry.facts;
+          return facts;
         });
 
       const prune = (survivors: ReadonlyArray<string>): Effect.Effect<void, never, CacheR> =>
