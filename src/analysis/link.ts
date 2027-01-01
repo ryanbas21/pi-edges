@@ -1,5 +1,5 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
-import type { Facts, EffectRule } from "./core.js";
+import type { Facts } from "./core.js";
 import { functionId, type Edge, type FunctionId, unresolved } from "../effects/edge.js";
 import type { Export } from "../modules/modules.js";
 import { type Call, taint } from "../graph/graph.js";
@@ -104,20 +104,12 @@ export const linkDetailed = (
   project: Project,
   join: Join,
   packages: ReadonlyArray<Package> = [],
-  registry: ReadonlyArray<EffectRule> = [],
-  relative: (file: string) => string = (file) => file,
 ): LinkedProject => {
   const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
   const id = (file: string, fn: string): FunctionId => functionId(file, fn);
   const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
   const calls: Call[] = [];
   const importResolutions: ImportResolution[] = [];
-  const knownFunctions = (file: string) => {
-    const names = new Set((project.get(file)?.calls ?? []).map((call) => call.to));
-    for (const edge of project.get(file)?.edges ?? []) names.add(edge.fn);
-    return names;
-  };
-
   for (const [file, facts] of project) {
     const own = result.get(file)!;
     own.push(...facts.edges);
@@ -137,24 +129,7 @@ export const linkDetailed = (
         : missingExport;
 
       if (resolution._tag === "Resolved" && imported) {
-        const constructor = `${resolution.fn}.constructor`;
-        const fn = pending.construction && knownFunctions(resolution.file).has(constructor)
-          ? constructor
-          : resolution.fn;
-        const to = id(resolution.file, fn);
-        const modulePath = relative(resolution.file).replace(/\\/g, "/");
-        const inferred = registry.filter((rule) =>
-          rule.module === modulePath &&
-          (rule.imports === undefined || rule.imports.some((name) => String(name) === imported.imported)),
-        );
-        for (const rule of inferred) own.push({
-          _tag: "Direct",
-          fn: pending.from,
-          primitive: `${modulePath}#${fn}()`,
-          category: rule.category,
-          confidence: "high",
-          line: pending.line,
-        });
+        const to = id(resolution.file, resolution.fn);
         calls.push({ from, to, line: pending.line });
         importResolutions.push({ _tag: "Resolved", from, local: pending.local, specifier, line: pending.line, target: to });
       } else {
