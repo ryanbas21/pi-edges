@@ -1,5 +1,13 @@
 # pi-edges
 
+## 0.4.2
+
+### Patch Changes
+
+- [#58](https://github.com/ryanbas21/pi-edges/pull/58) [`ea1be1e`](https://github.com/ryanbas21/pi-edges/commit/ea1be1e76cf939f22aea28800832f5bc8eb7d1bb) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Fix install and startup failures: load `@effect/platform-node` by subpath so `redis` is not required, pin it to the matching `effect` version, and load the extension from source so git installs work without a build.
+
+- [#60](https://github.com/ryanbas21/pi-edges/pull/60) [`9747485`](https://github.com/ryanbas21/pi-edges/commit/9747485718f188a1280148ad54b35d46fb3f2a90) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Fix git installs failing with `ESTRICTALLOWSCRIPTS` on newer npm by denying the `protobufjs` install script.
+
 ## 0.4.1
 
 ### Patch Changes
