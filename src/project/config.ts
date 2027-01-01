@@ -31,6 +31,22 @@ export const BoundarySuppression = Schema.Struct({
 });
 export type BoundarySuppression = typeof BoundarySuppression.Type;
 
+const NormalizedBoundaryRule = Schema.Struct({
+  name: Schema.String,
+  include: Schema.Array(Schema.instanceOf(RegExp)),
+  forbid: Schema.Array(Schema.Literals(Category)),
+  severity: Schema.optionalKey(Schema.Literals(["warning", "error"] as const)),
+  message: Schema.optionalKey(Schema.String),
+});
+const NormalizedBoundarySuppression = Schema.Struct({
+  rule: Schema.optionalKey(Schema.String),
+  file: Schema.optionalKey(Schema.instanceOf(RegExp)),
+  fn: Schema.optionalKey(Schema.String),
+  primitive: Schema.optionalKey(Schema.String),
+  category: Schema.optionalKey(Schema.Literals(Category)),
+  reason: Schema.String,
+});
+
 const ConfigDocument = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
   effects: Schema.optionalKey(Schema.Array(Schema.Struct({

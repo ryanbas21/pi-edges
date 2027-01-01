@@ -2,14 +2,12 @@ import ts from "typescript";
 import { Schema } from "effect";
 import type { EffectCategory } from "../effects/edge.js";
 
-export const BindingNameSchema = Schema.String.pipe(
-  Schema.brand("BindingName"),
-);
+const NonEmptyIdentity = Schema.String.check(Schema.isNonEmpty());
+
+export const BindingNameSchema = NonEmptyIdentity.pipe(Schema.brand("BindingName"));
 export type BindingName = typeof BindingNameSchema.Type;
 
-export const ModuleSpecifierSchema = Schema.String.pipe(
-  Schema.brand("ModuleSpecifier"),
-);
+export const ModuleSpecifierSchema = NonEmptyIdentity.pipe(Schema.brand("ModuleSpecifier"));
 export type ModuleSpecifier = typeof ModuleSpecifierSchema.Type;
 
 const decodeBindingName = Schema.decodeUnknownSync(BindingNameSchema);
@@ -167,6 +165,9 @@ export const boundValue = <A = EffectCategory>(
   from: ts.Node,
   source: Source<A>,
 ): A | undefined => {
+  // Some callers have no syntactic root (for example, a call on a call result).
+  // Empty text is not a binding identity and must not enter the branded parser.
+  if (name.length === 0) return undefined;
   const binding = resolveBinding(name, from);
   return binding._tag === "Initializer" ? source(binding.expression) : undefined;
 };
