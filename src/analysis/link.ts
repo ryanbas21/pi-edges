@@ -1,3 +1,4 @@
+import { inheritable } from "./core.js";
 // Pure: join per-file facts into one graph and run taint over all of it.
 import type { Facts } from "./core.js";
 import { functionId, type Edge, type FunctionId, unresolved } from "../effects/edge.js";
@@ -161,7 +162,7 @@ export const linkDetailed = (
   }
 
   const known = [...result].flatMap(([file, edges]) =>
-    edges.map((edge) => ({ at: id(file, edge.fn), category: edge.category })),
+    edges.filter(inheritable).map((edge) => ({ at: id(file, edge.fn), category: edge.category })),
   );
   for (const { file, edge } of taint(known, calls)) result.get(file)?.push(edge);
   return { edges: result, calls, importResolutions };

@@ -38,13 +38,13 @@ const CONVENTIONS = [
   {
     suffix: "utilities",
     name: "utilities-pure",
-    forbid: ["network", "fs", "storage", "dom", "process", "console"],
+    forbid: ["network", "fs", "storage", "dom", "process", "console", "mutation"],
     contract: "pure; move I/O and logging to a *.effects.ts module and pass the values in",
   },
   {
     suffix: "interfaces",
     name: "interfaces-type-only",
-    forbid: ["network", "fs", "storage", "dom", "process", "clock", "random", "timer", "console"],
+    forbid: ["network", "fs", "storage", "dom", "process", "clock", "random", "timer", "console", "mutation"],
     contract: "type-only; implement behaviour in the module that owns it",
   },
   {
