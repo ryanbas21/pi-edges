@@ -1,4 +1,4 @@
-import { type FunctionId, functionKey, toFinding } from "./edge.js";
+import { type Category, type Confidence, type FunctionId, functionKey, toFinding } from "./edge.js";
 import type { LinkedProject } from "./link.js";
 
 const label = (value: string) => value.replace(/["\r\n]/g, " ").replace(/[<>]/g, "");
@@ -15,7 +15,7 @@ export const toMermaid = (
     add(call.from);
     add(call.to);
   }
-  const terminal: Array<{ from: FunctionId; primitive: string; category: string; confidence: string; line: number }> = [];
+  const terminal: Array<{ from: FunctionId; primitive: string; category: Category; confidence: Confidence; line: number }> = [];
   for (const [file, edges] of linked.edges) {
     for (const edge of edges) {
       if (edge._tag === "Call") continue; // already drawn as a call
