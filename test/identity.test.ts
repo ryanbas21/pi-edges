@@ -1,4 +1,7 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { BindingNameSchema, ModuleSpecifierSchema } from "../src/bindings/bindings.js";
+import { FilePathSchema, FunctionDesignIdSchema, FunctionNameSchema } from "../src/effects/edge.js";
 import { functionId, type FilePath, type FunctionId, type FunctionName } from "../src/edge.js";
 
 test("function identities preserve semantic fields without encoding structure in strings", () => {
@@ -22,3 +25,10 @@ const invalidIdentity: FunctionId = { file: functionName, fn: filePath };
 void identity;
 void invalidFile;
 void invalidIdentity;
+
+test("semantic identity schemas reject empty strings", () => {
+  for (const schema of [BindingNameSchema, ModuleSpecifierSchema, FilePathSchema, FunctionNameSchema, FunctionDesignIdSchema]) {
+    expect(() => Schema.decodeUnknownSync(schema)("")).toThrow();
+    expect(Schema.decodeUnknownSync(schema)("valid-identity")).toBe("valid-identity");
+  }
+});
