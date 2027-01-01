@@ -4,27 +4,14 @@ import type { BadArgument, PlatformError } from "effect/PlatformError";
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze, type Facts } from "../analysis/core.js";
-import { EffectCategory } from "../effects/edge.js";
-import { ImportSchema, ExportSchema } from "../modules/modules.js";
+import { analyze, FactsSchema, type Facts } from "../analysis/core.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
     key: Schema.String,
-    facts: Schema.Struct({
-      edges: Schema.Array(Schema.Union([
-        Schema.Struct({ _tag: Schema.Literal("Direct"), fn: Schema.String, primitive: Schema.String, category: Schema.Literals(EffectCategory), confidence: Schema.Literal("high"), line: Schema.Number }),
-        Schema.Struct({ _tag: Schema.Literal("Unresolved"), fn: Schema.String, callee: Schema.String, category: Schema.Literal("unknown"), confidence: Schema.Literal("low"), line: Schema.Number }),
-      ])),
-      calls: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String, line: Schema.Number })),
-      pending: Schema.Array(
-        Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean), member: Schema.optionalKey(Schema.String) }),
-      ),
-      imports: Schema.Array(ImportSchema),
-      exports: Schema.Array(ExportSchema),
-    }),
+    facts: FactsSchema,
   }),
 );
 
@@ -36,12 +23,15 @@ type CacheLookup =
   | { readonly _tag: "Corrupt" };
 
 const decodeCacheLookup = (value: unknown | undefined): Effect.Effect<CacheLookup> =>
-  value === undefined
-    ? Effect.succeed({ _tag: "Missing" })
-    : Schema.decodeUnknownEffect(Entry)(value).pipe(
-      Effect.map((entry): CacheLookup => ({ _tag: "Decoded", entry: { key: entry.key, facts: entry.facts } })),
-      Effect.orElseSucceed((): CacheLookup => ({ _tag: "Corrupt" })),
-    );
+  Effect.sync(() => {
+    if (value === undefined) return { _tag: "Missing" };
+    try {
+      const entry = Schema.decodeUnknownSync(Entry)(value);
+      return { _tag: "Decoded", entry: { key: entry.key, facts: entry.facts } };
+    } catch {
+      return { _tag: "Corrupt" };
+    }
+  });
 
 const sha256 = Effect.fn("sha256")(function*(text: string) {
   const digest = yield* Digest.Digest;
@@ -128,7 +118,7 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
           MutableHashMap.set(memory, absolute, { key, facts });
           yield* onDisk((store) =>
             store.set(".gitignore", "*\n").pipe(
-              Effect.andThen(Schema.encodeEffect(Entry)(entry)),
+              Effect.andThen(Effect.sync(() => Schema.encodeSync(Entry)(entry))),
               Effect.flatMap((json) => store.set(id, json)),
             ),
           ).pipe(

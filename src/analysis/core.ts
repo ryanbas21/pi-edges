@@ -3,8 +3,8 @@ import { Schema } from "effect";
 import { asBindingName, asModuleSpecifier, BindingNameSchema, ModuleSpecifierSchema, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../effects/effect-library.js";
 import { taint } from "../graph/graph.js";
-import { functionId, type Category, type Direct, EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
-import { type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
+import { functionId, type Category, DirectSchema, UnresolvedSchema, type Direct, EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
+import { ExportSchema, ImportSchema, type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
 import { effectImports, isPure, rootName } from "../effects/pure.js";
 
 export * from "../effects/edge.js";
@@ -288,14 +288,24 @@ const resolveLocal = (
 };
 
 // What one file contributes to the graph: its own effects and its outgoing calls.
-export interface Facts {
-  edges: ReadonlyArray<Direct | Unresolved>;
-  calls: ReadonlyArray<{ from: string; to: string; line: number }>;
-  // Calls to imported names, resolved once the other files are known.
-  pending: ReadonlyArray<{ from: string; local: string; line: number; construction?: boolean; member?: string }>;
-  imports: ReadonlyArray<Import>;
-  exports: ReadonlyArray<Export>;
-}
+export const FactsSchema = Schema.Struct({
+  edges: Schema.Array(Schema.Union([DirectSchema, UnresolvedSchema])),
+  calls: Schema.Array(Schema.Struct({
+    from: Schema.String,
+    to: Schema.String,
+    line: Schema.Number,
+  })),
+  pending: Schema.Array(Schema.Struct({
+    from: Schema.String,
+    local: Schema.String,
+    line: Schema.Number,
+    construction: Schema.optionalKey(Schema.Boolean),
+    member: Schema.optionalKey(Schema.String),
+  })),
+  imports: Schema.Array(ImportSchema),
+  exports: Schema.Array(ExportSchema),
+});
+export type Facts = typeof FactsSchema.Type;
 
 // One file on its own: imported calls stay unknown.
 export const edgesOf = (path: string, { edges, calls, pending }: Facts): Edge[] => {
@@ -329,7 +339,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
 
   const direct = visits.flatMap(({ node, scope }): Direct[] => {
     const found = matchNode(node, file, imported, sources, modules);
-    return found ? [{ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) }] : [];
+    return found ? [Schema.decodeUnknownSync(DirectSchema)({ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) })] : [];
   });
   const calls: Array<Facts["calls"][number]> = visits.flatMap(({ node, scope }) =>
     referenced(node).flatMap((ref) => {
@@ -372,7 +382,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
     return [unresolved(qualified(scope), name, lineOf(node))];
   });
-  return { edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) };
+  return Schema.decodeUnknownSync(FactsSchema)({ edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) });
 };
 
 // Confidence and category matter: resolution improvements are new findings.
