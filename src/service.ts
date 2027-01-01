@@ -12,17 +12,33 @@ import { inferConfig, writeInferredConfig } from "./init.js";
 export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgeProject", {
   make: Effect.gen(function*() {
     const cache = yield* makeCache;
-    const factsIn = (cwd: string, file: string) =>
-      cache(cwd, file).pipe(Effect.tapError((error) =>
-        Effect.logWarning(`[pi-edges] skipping ${file}: ${error.message}`),
-      ));
 
-    /** Index every source file under `cwd`. */
-    const index = (cwd: string) => loadProject(cwd, factsIn);
+    /**
+     * One indexing pass: config and analyzer version are read once per pass,
+     * and only the effect registry keys cached facts, so tuning boundary
+     * rules never forces re-analysis.
+     */
+    const pass = (cwd: string) =>
+      Effect.map(cache.beginIndex(cwd), (passIndex) => ({
+        passIndex,
+        factsIn: (file: string) =>
+          passIndex.factsIn(file).pipe(Effect.tapError((error) =>
+            Effect.logWarning(`[pi-edges] skipping ${file}: ${error.message}`),
+          )),
+      }));
+
+    /** Index every source file under `cwd`, pruning entries for deleted files. */
+    const index = (cwd: string) =>
+      Effect.gen(function*() {
+        const { passIndex, factsIn } = yield* pass(cwd);
+        const snapshot = yield* loadProject(cwd, (_cwd, file) => factsIn(file));
+        yield* passIndex.prune([...snapshot.files.keys()]);
+        return snapshot;
+      });
 
     /** Re-analyze known files without re-enumerating the project. */
     const refresh = (cwd: string, previous: Snapshot, files: ReadonlyArray<string>) =>
-      refreshProject(cwd, previous, files, factsIn);
+      Effect.flatMap(pass(cwd), ({ factsIn }) => refreshProject(cwd, previous, files, (_cwd, file) => factsIn(file)));
 
     /** Join a snapshot's per-file facts into effect edges and resolved calls. */
     const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot) {
