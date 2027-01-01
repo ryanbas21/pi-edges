@@ -10,11 +10,11 @@ export type Confidence = (typeof Confidence)[number];
 
 /** Semantic identities are constructed once at analysis boundaries. */
 export type Brand<Value, Name extends string> = Value & { readonly __brand: Name };
-export const FilePathSchema = Schema.String.pipe(Schema.filter((value) => value.length > 0), Schema.brand("FilePath"));
+export const FilePathSchema = Schema.String.pipe(Schema.brand("FilePath"));
 export type FilePath = typeof FilePathSchema.Type;
-export const FunctionNameSchema = Schema.String.pipe(Schema.filter((value) => value.length > 0), Schema.brand("FunctionName"));
+export const FunctionNameSchema = Schema.String.pipe(Schema.brand("FunctionName"));
 export type FunctionName = typeof FunctionNameSchema.Type;
-export const FunctionDesignIdSchema = Schema.String.pipe(Schema.filter((value) => value.length > 0), Schema.brand("FunctionDesignId"));
+export const FunctionDesignIdSchema = Schema.String.pipe(Schema.brand("FunctionDesignId"));
 export type FunctionDesignId = typeof FunctionDesignIdSchema.Type;
 const decodeFilePath = Schema.decodeUnknownSync(FilePathSchema);
 const decodeFunctionName = Schema.decodeUnknownSync(FunctionNameSchema);
