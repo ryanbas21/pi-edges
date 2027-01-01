@@ -139,6 +139,12 @@ const bindingHas = (binding: ts.BindingName, name: string): boolean => {
 const isShadowed = (name: string, node: ts.Node): boolean =>
   resolveBinding(name, node)._tag !== "Unbound";
 
+// An imported identifier is the binding being analyzed, not a local shadow of itself.
+const shadowsImported = (name: string, node: ts.Node): boolean => {
+  const binding = resolveBinding(name, node);
+  return binding._tag !== "Unbound" && !(binding._tag === "Declared" && binding.kind === "import");
+};
+
 const propertyCategory = (full: string, importedCategory: EffectCategory | undefined): EffectCategory | undefined => {
   const parts = full.split(".");
   for (let end = parts.length; end > 0; end--) {
@@ -182,7 +188,7 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
     const bound = ts.isIdentifier(node.expression) ? boundValue(root, node, source) : undefined;
     if (bound) return match(callee, bound);
     const importedCategory = imported.get(asBindingName(root));
-    if (importedCategory ? isShadowed(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
+    if (importedCategory ? shadowsImported(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
     const callCategory = RULES.get(`call:${callee}`);
     if (callCategory) return match(callee, callCategory);
     // Named imports are calls through identifiers; namespace member effects
