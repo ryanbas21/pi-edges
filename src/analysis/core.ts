@@ -335,7 +335,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     }),
   );
   // Effect modules and the Effect library are already accounted for.
-  const imports = namedImports(file).filter((i) => !imported.has(i.local) && !effect.has(i.local));
+  const imports = namedImports(file).filter((i) => !imported.has(asBindingName(i.local)) && !effect.has(i.local));
   const locals = new Set(imports.map((i) => i.local));
   const isImported = (scope: ReadonlyArray<string>) => (ref: ts.Expression): ref is ts.Identifier =>
     ts.isIdentifier(ref) && locals.has(asBindingName(ref.text)) && !resolveLocal(ref, scope, functions, containers, file);
