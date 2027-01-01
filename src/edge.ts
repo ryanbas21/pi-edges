@@ -42,11 +42,30 @@ export const unresolved = (fn: string, callee: string, line: number): Unresolved
 /** The flat, printable form of an edge: for reports, policies and baselines. */
 export interface Finding { fn: string; primitive: string; category: Category; confidence: Confidence; line: number }
 
-export const toFinding = (edge: Edge, file: string, showFile: (file: string) => string = (f) => f): Finding => {
-  const { fn, category, confidence, line } = edge;
-  const primitive = edge._tag === "Direct" ? edge.primitive
+/**
+ * Project an edge's structured cause into its printable primitive.
+ * Variant-specific knowledge stays in the edge domain instead of leaking into
+ * report, policy, and baseline consumers.
+ */
+export const primitiveOf = (
+  edge: Edge,
+  file: string,
+  showFile: (file: string) => string = (f) => f,
+): string =>
+  edge._tag === "Direct" ? edge.primitive
     : edge._tag === "Unresolved" ? `${edge.callee}()`
     : edge.target.file === file ? `${edge.target.fn}()`
     : `${showFile(edge.target.file)}#${edge.target.fn}()`;
-  return { fn, primitive, category, confidence, line };
-};
+
+/** Convert an enriched edge to the flat form used by reports and baselines. */
+export const toFinding = (
+  edge: Edge,
+  file: string,
+  showFile: (file: string) => string = (f) => f,
+): Finding => ({
+  fn: edge.fn,
+  primitive: primitiveOf(edge, file, showFile),
+  category: edge.category,
+  confidence: edge.confidence,
+  line: edge.line,
+});
