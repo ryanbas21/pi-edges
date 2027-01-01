@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { boundValue, loadedModule, resolveBinding, type Source } from "./bindings.js";
+import { asBindingName, asModuleSpecifier, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "./bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "./effect-library.js";
 import { taint } from "./graph.js";
 import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "./edge.js";
@@ -9,10 +9,23 @@ import { effectImports, isPure, rootName } from "./pure.js";
 export * from "./edge.js";
 
 export interface EffectRule {
-  module: string;
-  imports?: ReadonlyArray<string>;
-  category: EffectCategory;
+  readonly module: ModuleSpecifier;
+  readonly imports?: ReadonlyArray<BindingName>;
+  readonly category: EffectCategory;
 }
+
+export interface EffectRuleInput {
+  readonly module: string;
+  readonly imports?: ReadonlyArray<string>;
+  readonly category: EffectCategory;
+}
+
+/** Decode user/config rule strings once before syntax analysis. */
+export const effectRule = ({ module, imports, category }: EffectRuleInput): EffectRule => ({
+  module: asModuleSpecifier(module),
+  ...(imports === undefined ? {} : { imports: imports.map(asBindingName) }),
+  category,
+});
 
 // How a name must be used to count: call `x()`, member `a.b`, any `root.*`,
 // argument-less `new X()`, or anything imported from a module.
@@ -41,17 +54,17 @@ const RULES: ReadonlyMap<string, EffectCategory> = new Map([
   ...rules("construct", "network", "WebSocket", "XMLHttpRequest", "EventSource"),
 ]);
 
-type Imports = ReadonlyMap<string, EffectCategory>;
+type Imports = ReadonlyMap<BindingName, EffectCategory>;
 
 // The rule covering a module, and the custom rule's export allowlist if it has one.
-const moduleRule = (specifier: string, registry: ReadonlyArray<EffectRule>) => {
+const moduleRule = (specifier: ModuleSpecifier, registry: ReadonlyArray<EffectRule>) => {
   const custom = registry.find((rule) => rule.module === specifier);
   const category = RULES.get(`module:${specifier.replace(/^node:/, "")}`) ??
     (specifier.startsWith("@aws-sdk/client-") || specifier.startsWith("@google-cloud/") ? "network" : undefined) ??
     custom?.category;
   return category && {
     category,
-    allows: (name: string) => custom?.imports === undefined || custom.imports.includes(name),
+    allows: (name: BindingName) => custom?.imports === undefined || custom.imports.includes(name),
   };
 };
 
@@ -64,21 +77,21 @@ const effectSource = (registry: ReadonlyArray<EffectRule>, modules: EffectModule
 };
 
 const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
-  const names = new Map<string, EffectCategory>();
+  const names = new Map<BindingName, EffectCategory>();
   for (const s of file.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
     const clause = s.importClause;
     if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-    const rule = moduleRule(s.moduleSpecifier.text, registry);
+    const rule = moduleRule(asModuleSpecifier(s.moduleSpecifier.text), registry);
     if (!rule) continue;
     const { category, allows } = rule;
     if (clause.name && allows("default")) names.set(clause.name.text, category);
     const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings) && allows("*")) names.set(bindings.name.text, category);
+    if (bindings && ts.isNamespaceImport(bindings) && allows(asBindingName("*"))) names.set(asBindingName(bindings.name.text), category);
     if (bindings && ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) {
         const importedName = (element.propertyName ?? element.name).text;
-        if (!element.isTypeOnly && allows(importedName)) names.set(element.name.text, category);
+        if (!element.isTypeOnly && allows(asBindingName(importedName))) names.set(asBindingName(element.name.text), category);
       }
     }
   }
@@ -156,7 +169,7 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
     // Only a plain dotted name: in `fs.stat(x).pipe` the effect is `fs.stat`.
     const bound = /^[\w$.?]+$/.test(full) ? boundValue(root, node, source) : undefined;
     if (bound) return match(full, bound);
-    const importedCategory = imported.get(root);
+    const importedCategory = imported.get(asBindingName(root));
     if (!importedCategory && isShadowed(root, node)) return undefined;
     return match(full, propertyCategory(full, importedCategory));
   }
@@ -179,7 +192,7 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
   if (ts.isNewExpression(node)) {
     const name = node.expression.getText(file);
     const bound = boundValue(name, node, source);
-    const importedCategory = bound ?? imported.get(name);
+    const importedCategory = bound ?? imported.get(asBindingName(name));
     if (!bound && isShadowed(name, node)) return undefined;
     const category = RULES.get(`construct:${name}`) ?? importedCategory;
     if (!category || (name === "Date" && node.arguments?.length)) return undefined;
@@ -216,7 +229,7 @@ const bindingOwner = (ref: ts.Expression, name: string, file: ts.SourceFile): st
     if (ts.isCatchClause(current) && current.variableDeclaration?.name && bindingHas(current.variableDeclaration.name, name))
       return owner(current.parent);
     if (ts.isImportDeclaration(current)) {
-      const bindings = namedImports(file).find((item) => item.local === name);
+      const bindings = namedImports(file).find((item) => item.local === asBindingName(name));
       if (bindings) return "";
     }
   }
@@ -287,12 +300,13 @@ export const edgesOf = (path: string, { edges, calls, pending }: Facts): Edge[] 
 
 export const findEdges = (path: string, source: string): Edge[] => edgesOf(path, analyze(path, source));
 
-export const analyze = (path: string, source: string, registry: ReadonlyArray<EffectRule> = []): Facts => {
+export const analyze = (path: string, source: string, registry: ReadonlyArray<EffectRuleInput | EffectRule> = []): Facts => {
+  const rules = registry.map((rule) => effectRule(rule));
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const imported = importedEffects(file, registry);
+  const imported = importedEffects(file, rules);
   const effect = effectImports(file);
   const modules = effectModules(file);
-  const sources = effectSource(registry, modules);
+  const sources = effectSource(rules, modules);
   const visits = Array.from(walk(file, file));
   const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 
@@ -318,7 +332,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const imports = namedImports(file).filter((i) => !imported.has(i.local) && !effect.has(i.local));
   const locals = new Set(imports.map((i) => i.local));
   const isImported = (scope: ReadonlyArray<string>) => (ref: ts.Expression): ref is ts.Identifier =>
-    ts.isIdentifier(ref) && locals.has(ref.text) && !resolveLocal(ref, scope, functions, containers, file);
+    ts.isIdentifier(ref) && locals.has(asBindingName(ref.text)) && !resolveLocal(ref, scope, functions, containers, file);
   const pending = visits.flatMap(({ node, scope }) =>
     referenced(node).filter(isImported(scope)).map((ref) => ({
       from: qualified(scope), local: ref.text, line: lineOf(node),
