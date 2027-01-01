@@ -25,5 +25,12 @@ jobs:
             experimental-features = nix-command flakes
             extra-substituters = https://cache.numtide.com https://rigup.cachix.org
             extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= rigup.cachix.org-1:0+eycVc+C66sup2VdP2dmJWYYYzY7HakY9Kcjsuuals=
+      - name: Restore and save the Nix store
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569
+        with:
+          primary-key: nix-${{ runner.os }}-install-${{ github.event.pull_request.head.sha || github.sha }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-install-
+          gc-max-store-size-linux: 8G
       - name: Install, build and load in pi
         run: nix develop --command bash -c 'pnpm install --no-frozen-lockfile && pnpm build && bash scripts/install-smoke.sh'
