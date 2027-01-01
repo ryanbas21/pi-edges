@@ -3,8 +3,8 @@ import type { EffectCategory } from "./edge.js";
 
 export type BindingName = string & { readonly __brand: "BindingName" };
 export type ModuleSpecifier = string & { readonly __brand: "ModuleSpecifier" };
-const bindingName = (value: string): BindingName => value as BindingName;
-const moduleSpecifier = (value: string): ModuleSpecifier => value as ModuleSpecifier;
+export const asBindingName = (value: string): BindingName => value as BindingName;
+export const asModuleSpecifier = (value: string): ModuleSpecifier => value as ModuleSpecifier;
 
 export type Source<A = EffectCategory> = (expression: ts.Expression) => A | undefined;
 
@@ -27,7 +27,7 @@ const unwrap = (expression: ts.Expression): ts.Expression => {
 
 const names = (binding: ts.BindingName): ReadonlyArray<BindingName> =>
   ts.isIdentifier(binding)
-    ? [bindingName(binding.text)]
+    ? [asBindingName(binding.text)]
     : binding.elements.flatMap((element) =>
         ts.isBindingElement(element) ? names(element.name) : [],
       );
@@ -150,7 +150,7 @@ export const loadedModule = (expression: ts.Expression): ModuleSpecifier | undef
     call.expression.text === "require" && !shadowsRequire(call);
   const [specifier] = call.arguments;
   return (dynamicImport || commonJsRequire) && specifier && ts.isStringLiteralLike(specifier)
-    ? moduleSpecifier(specifier.text)
+    ? asModuleSpecifier(specifier.text)
     : undefined;
 };
 
