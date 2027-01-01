@@ -59,8 +59,8 @@ const ConfigJson = Schema.fromJsonString(ConfigDocument);
 export const ProjectConfigSchema = Schema.Struct({
   enabled: Schema.Boolean,
   effects: Schema.Array(EffectRuleSchema),
-  boundaries: Schema.Array(BoundaryRule),
-  suppressions: Schema.Array(BoundarySuppression),
+  boundaries: Schema.Array(NormalizedBoundaryRule),
+  suppressions: Schema.Array(NormalizedBoundarySuppression),
 });
 export type ProjectConfig = typeof ProjectConfigSchema.Type;
 
