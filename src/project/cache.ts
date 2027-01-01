@@ -7,6 +7,7 @@ import ts from "typescript";
 import { analyze, type Facts } from "../analysis/core.js";
 import { asFunctionName, EffectCategory } from "../effects/edge.js";
 import { asBindingName, asModuleSpecifier } from "../bindings/bindings.js";
+import { ImportSchema, ExportSchema } from "../modules/modules.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
@@ -22,17 +23,8 @@ const Entry = Schema.fromJsonString(
       pending: Schema.Array(
         Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean) }),
       ),
-      imports: Schema.Array(Schema.Struct({
-        _tag: Schema.Literal("NamedImport"),
-        local: Schema.String,
-        imported: Schema.String,
-        specifier: Schema.String,
-      })),
-      exports: Schema.Array(Schema.Union([
-        Schema.Struct({ _tag: Schema.Literal("LocalExport"), name: Schema.String, fn: Schema.String }),
-        Schema.Struct({ _tag: Schema.Literal("ReExport"), name: Schema.String, imported: Schema.String, specifier: Schema.String }),
-        Schema.Struct({ _tag: Schema.Literal("StarExport"), specifier: Schema.String }),
-      ])),
+      imports: Schema.Array(ImportSchema),
+      exports: Schema.Array(ExportSchema),
     }),
   }),
 );
@@ -43,12 +35,9 @@ type CachedEntry = Readonly<{ key: string; facts: Facts }>;
 
 const decodeStoredFacts = (facts: StoredFacts): Facts => ({
   ...facts,
-  imports: facts.imports.map((item) => ({
-    ...item,
-    local: asBindingName(item.local),
-    imported: asBindingName(item.imported),
-    specifier: asModuleSpecifier(item.specifier),
-  })),
+  imports: facts.imports.map((item) => item._tag === "NamedImport"
+    ? { ...item, local: asBindingName(item.local), imported: asBindingName(item.imported), specifier: asModuleSpecifier(item.specifier) }
+    : { ...item, local: asBindingName(item.local), specifier: asModuleSpecifier(item.specifier) }),
   exports: facts.exports.map((item) => {
     switch (item._tag) {
       case "LocalExport":
@@ -68,12 +57,9 @@ const decodeStoredFacts = (facts: StoredFacts): Facts => ({
 
 const encodeStoredFacts = (facts: Facts): StoredFacts => ({
   ...facts,
-  imports: facts.imports.map((item) => ({
-    ...item,
-    local: String(item.local),
-    imported: String(item.imported),
-    specifier: String(item.specifier),
-  })),
+  imports: facts.imports.map((item) => item._tag === "NamedImport"
+    ? { ...item, local: String(item.local), imported: String(item.imported), specifier: String(item.specifier) }
+    : { ...item, local: String(item.local), specifier: String(item.specifier) }),
   exports: facts.exports.map((item) => {
     switch (item._tag) {
       case "LocalExport":

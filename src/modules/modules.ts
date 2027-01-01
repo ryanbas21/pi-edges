@@ -1,22 +1,24 @@
-// Parse module declarations into semantic import/export variants.
+// Parse module declarations into schema-backed semantic import/export variants.
+import { Schema } from "effect";
 import ts from "typescript";
-import { asBindingName, asModuleSpecifier, type BindingName, type ModuleSpecifier } from "../bindings/bindings.js";
-import { asFunctionName, type FunctionName } from "../effects/edge.js";
+import { asBindingName, asModuleSpecifier } from "../bindings/bindings.js";
+import { asFunctionName } from "../effects/edge.js";
 
-export type Import = Readonly<{
-  _tag: "NamedImport";
-  local: BindingName;
-  imported: BindingName;
-  specifier: ModuleSpecifier;
-}>;
+export const ImportSchema = Schema.Union([
+  Schema.Struct({ _tag: Schema.Literal("NamedImport"), local: Schema.String, imported: Schema.String, specifier: Schema.String }),
+  Schema.Struct({ _tag: Schema.Literal("NamespaceImport"), local: Schema.String, specifier: Schema.String }),
+]);
+export type Import = typeof ImportSchema.Type;
 
-export type Export =
-  | Readonly<{ _tag: "LocalExport"; name: BindingName; fn: FunctionName }>
-  | Readonly<{ _tag: "ReExport"; name: BindingName; imported: BindingName; specifier: ModuleSpecifier }>
-  | Readonly<{ _tag: "StarExport"; specifier: ModuleSpecifier }>;
+export const ExportSchema = Schema.Union([
+  Schema.Struct({ _tag: Schema.Literal("LocalExport"), name: Schema.String, fn: Schema.String }),
+  Schema.Struct({ _tag: Schema.Literal("ReExport"), name: Schema.String, imported: Schema.String, specifier: Schema.String }),
+  Schema.Struct({ _tag: Schema.Literal("StarExport"), specifier: Schema.String }),
+]);
+export type Export = typeof ExportSchema.Type;
 
 export const namedImports = (file: ts.SourceFile): Import[] =>
-  file.statements.flatMap((statement) => {
+  file.statements.flatMap((statement): Import[] => {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
     const clause = statement.importClause;
     if (clause?.phaseModifier === ts.SyntaxKind.TypeKeyword) return [];
@@ -24,9 +26,8 @@ export const namedImports = (file: ts.SourceFile): Import[] =>
     if (!bindings) return [];
     const specifier = asModuleSpecifier(statement.moduleSpecifier.text);
     if (ts.isNamespaceImport(bindings)) return [{
-      _tag: "NamedImport" as const,
+      _tag: "NamespaceImport" as const,
       local: asBindingName(bindings.name.text),
-      imported: asBindingName("*"),
       specifier,
     }];
     if (!ts.isNamedImports(bindings)) return [];
@@ -52,19 +53,17 @@ export const namedExports = (file: ts.SourceFile): Export[] =>
       const specifier = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
         ? asModuleSpecifier(statement.moduleSpecifier.text)
         : undefined;
-      if (!statement.exportClause) {
-        return specifier === undefined ? [] : [{ _tag: "StarExport", specifier }];
-      }
-      // Namespace exports are intentionally not callable named exports.
+      if (!statement.exportClause) return specifier === undefined ? [] : [{ _tag: "StarExport", specifier }];
       if (!ts.isNamedExports(statement.exportClause)) return [];
-      return statement.exportClause.elements.filter((element) => !element.isTypeOnly).map((element) => {
+      return statement.exportClause.elements.filter((element) => !element.isTypeOnly).flatMap((element): Export[] => {
         const name = asBindingName(element.name.text);
         const local = asBindingName((element.propertyName ?? element.name).text);
-        if (specifier !== undefined) return { _tag: "ReExport", name, imported: local, specifier };
+        if (specifier !== undefined) return [{ _tag: "ReExport", name, imported: local, specifier }];
         const imported = namedImports(file).find((item) => item.local === local);
-        return imported
-          ? { _tag: "ReExport", name, imported: imported.imported, specifier: imported.specifier }
-          : { _tag: "LocalExport", name, fn: asFunctionName(local) };
+        if (imported?._tag === "NamespaceImport") return [];
+        return imported?._tag === "NamedImport"
+          ? [{ _tag: "ReExport", name, imported: imported.imported, specifier: imported.specifier }]
+          : [{ _tag: "LocalExport", name, fn: asFunctionName(local) }];
       });
     }
     if (!isExported(statement)) return [];
