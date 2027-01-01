@@ -18,7 +18,7 @@ export const ExportSchema = Schema.Union([
 export type Export = typeof ExportSchema.Type;
 
 export const namedImports = (file: ts.SourceFile): Import[] =>
-  file.statements.flatMap((statement) => {
+  file.statements.flatMap((statement): Import[] => {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
     const clause = statement.importClause;
     if (clause?.phaseModifier === ts.SyntaxKind.TypeKeyword) return [];
