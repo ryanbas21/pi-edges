@@ -53,7 +53,7 @@ const cap = <T>(items: ReadonlyArray<T>, limit: number) => ({
 const categoryLabel: Readonly<Record<Category, string>> = {
   network: "network", fs: "file", process: "process", clock: "clock",
   random: "random", timer: "timer", storage: "storage", dom: "dom",
-  console: "logging", unknown: "unknown",
+  console: "logging", run: "Effect run", unknown: "unknown",
 };
 
 const injectable = (category: Category): Injection | undefined =>

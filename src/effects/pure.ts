@@ -20,9 +20,8 @@ export const effectImports = (file: ts.SourceFile): ReadonlySet<string> =>
     file.statements.flatMap((s) => {
       if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) return [];
       const bindings = s.importClause?.namedBindings;
-      return /^effect(\/|$)/.test(s.moduleSpecifier.text) && bindings && ts.isNamedImports(bindings)
-        ? bindings.elements.map((e) => e.name.text)
-        : [];
+      if (!/^(?:effect|@effect\/platform(?:-[\w-]+)?)(?:\/|$)/.test(s.moduleSpecifier.text) || !bindings) return [];
+      return ts.isNamespaceImport(bindings) ? [bindings.name.text] : bindings.elements.map((e) => e.name.text);
     }),
   );
 
