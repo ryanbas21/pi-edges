@@ -1,13 +1,14 @@
 import { Schema } from "effect";
 
-export type PackageExports = string | null | ReadonlyArray<PackageExports> | Readonly<Record<string, PackageExports>>;
+export interface PackageExportsMap { readonly [key: string]: PackageExports }
+export type PackageExports = string | null | ReadonlyArray<PackageExports> | PackageExportsMap;
 
 export const PackageExportsSchema: Schema.Schema<PackageExports> = Schema.suspend(() =>
   Schema.Union([
     Schema.String,
     Schema.Null,
-    Schema.Array(PackageExportsSchema),
-    Schema.Record({ key: Schema.String, value: PackageExportsSchema }),
+    Schema.Array(Schema.suspend((): Schema.Codec<PackageExports> => PackageExportsSchema)),
+    Schema.Record(Schema.String, Schema.suspend((): Schema.Codec<PackageExports> => PackageExportsSchema)),
   ]),
 );
 
