@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
 import type { EffectRule } from "./core.js";
+import { AnalysisError } from "./errors.js";
 import { Category, EffectCategory } from "./edge.js";
 import { glob } from "./glob.js";
 
@@ -67,7 +68,10 @@ export const readProjectConfig = (cwd: string) =>
     const configPath = path.join(cwd, ".pi", "edges.json");
     if (!(yield* fs.exists(configPath))) return undefined;
     const raw = yield* fs.readFileString(configPath);
-    return defaults(yield* Schema.decodeUnknownEffect(ConfigJson)(raw));
+    return yield* Schema.decodeUnknownEffect(ConfigJson)(raw).pipe(
+      Effect.map(defaults),
+      Effect.mapError((cause) => new AnalysisError({ operation: `decoding project config ${configPath}`, cause })),
+    );
   });
 
 export type ConfigState = "missing" | "disabled" | "empty" | "configured";
