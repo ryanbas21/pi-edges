@@ -41,23 +41,16 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       Effect.flatMap(pass(cwd), ({ factsIn }) => refreshProject(cwd, previous, files, (_cwd, file) => factsIn(file)));
 
     /** Join a snapshot's per-file facts into effect edges and resolved calls. */
-    const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot, cwd?: string) {
+    const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot) {
       const path = yield* Path.Path;
-      const config = cwd === undefined ? undefined : yield* readProjectConfig(cwd);
       return yield* attempt("linking the project", () =>
-        linkDetailed(
-          files,
-          (from, specifier) => path.resolve(path.dirname(from), specifier),
-          packages,
-          config?.effects ?? [],
-          cwd === undefined ? (file) => file : (file) => path.relative(cwd, file).replace(/\\/g, "/"),
-        ));
+        linkDetailed(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages));
     });
 
     const violationsIn = Effect.fn("EdgeProject.violationsIn")(function*(cwd: string, snapshot: Snapshot) {
       const path = yield* Path.Path;
       const config = yield* readProjectConfig(cwd);
-      const { edges } = yield* link(snapshot, cwd);
+      const { edges } = yield* link(snapshot);
       const status = config === undefined ? "Missing" : config.enabled ? "Configured" : "Disabled";
       const boundaries = config?.enabled ? config.boundaries : [];
       const suppressions = config?.enabled ? config.suppressions : [];
