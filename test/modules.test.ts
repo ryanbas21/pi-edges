@@ -25,7 +25,7 @@ test("namespace imports have their own variant instead of a sentinel imported na
 test("module exports preserve local, re-export and star-export distinctions", () => {
   const file = parse('import { readFileSync as read } from "node:fs"; export { read as load }; export * from "./other.js";');
   expect(namedExports(file)).toEqual([
-    { _tag: "ReExport", name: "load", imported: "readFileSync", specifier: "node:fs" },
+    { _tag: "ReExport", name: "load", imported: { _tag: "Named", name: "readFileSync" }, specifier: "node:fs" },
     { _tag: "StarExport", specifier: "./other.js" },
   ]);
 });
@@ -33,7 +33,7 @@ test("module exports preserve local, re-export and star-export distinctions", ()
 test("re-exports preserve the original module identity", () => {
   const file = parse('export { readFileSync as read } from "node:fs";');
   expect(namedExports(file)).toEqual([
-    { _tag: "ReExport", name: "read", imported: "readFileSync", specifier: "node:fs" },
+    { _tag: "ReExport", name: "read", imported: { _tag: "Named", name: "readFileSync" }, specifier: "node:fs" },
   ]);
 });
 
