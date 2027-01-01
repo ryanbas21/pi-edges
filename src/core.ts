@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { boundValue, loadedModule, type Source } from "./bindings.js";
+import { boundValue, loadedModule, resolveBinding, type Source } from "./bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "./effect-library.js";
 import { taint } from "./graph.js";
 import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "./edge.js";
@@ -123,50 +123,8 @@ const bindingHas = (binding: ts.BindingName, name: string): boolean => {
   return binding.elements.some((element) => ts.isBindingElement(element) && bindingHas(element.name, name));
 };
 
-/** Find whether a lexical scope declares a value with this name. */
-const scopeDeclares = (scope: ts.Node, name: string): boolean => {
-  let found = false;
-  const visit = (node: ts.Node) => {
-    if (found) return;
-    if (ts.isVariableDeclaration(node) && bindingHas(node.name, name)) return void (found = true);
-    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node)) &&
-      node.name?.text === name) return void (found = true);
-    if (node !== scope && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
-    // let/const do not bind outside their containing lexical block.
-    if (node !== scope && ts.isBlock(node) && !ts.isSourceFile(scope) && !ts.isFunctionLike(scope)) return;
-    ts.forEachChild(node, visit);
-  };
-  visit(scope);
-  return found;
-};
-
-interface BodyContainer { readonly body: ts.Node | undefined }
-
-const hasBody = (node: ts.Node): node is ts.Node & BodyContainer => "body" in node;
-
-// Match declarations against the actual lexical scope at the reference. A
-// sibling block or an unrelated nested function must not hide a platform API.
-const isShadowed = (name: string, node: ts.Node): boolean => {
-  for (let current: ts.Node | undefined = node; current; current = current.parent) {
-    if (ts.isParameter(current) || ts.isBindingElement(current) || ts.isCatchClause(current)) {
-      const binding = ts.isCatchClause(current) ? current.variableDeclaration?.name : current.name;
-      if (binding && bindingHas(binding, name)) return true;
-    }
-    if (ts.isFunctionLike(current)) {
-      if (current.parameters.some((parameter) => bindingHas(parameter.name, name)) ||
-        ((ts.isFunctionExpression(current) || ts.isClassExpression(current)) && current.name?.text === name)) return true;
-      if (hasBody(current) && current.body && scopeDeclares(current.body, name)) return true;
-    }
-    if (ts.isBlock(current) || ts.isCaseBlock(current) || ts.isSourceFile(current)) {
-      if (scopeDeclares(current, name)) return true;
-    }
-    if ((ts.isForStatement(current) || ts.isForInStatement(current) || ts.isForOfStatement(current)) &&
-      current.initializer !== undefined && ts.isVariableDeclarationList(current.initializer) &&
-      current.initializer.declarations.some((declaration) => bindingHas(declaration.name, name))) return true;
-    if (ts.isSourceFile(current)) break;
-  }
-  return false;
-};
+const isShadowed = (name: string, node: ts.Node): boolean =>
+  resolveBinding(name, node)._tag !== "Unbound";
 
 const propertyCategory = (full: string, importedCategory: EffectCategory | undefined): EffectCategory | undefined => {
   const parts = full.split(".");
@@ -266,10 +224,8 @@ const bindingOwner = (ref: ts.Expression, name: string, file: ts.SourceFile): st
 };
 
 const parameterShadows = (ref: ts.Expression, name: string): boolean => {
-  for (let node = ref.parent; node; node = node.parent) {
-    if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindingHas(parameter.name, name))) return true;
-  }
-  return false;
+  const binding = resolveBinding(name, ref);
+  return binding._tag === "Declared" && binding.kind === "parameter";
 };
 
 // Resolve a reference to a function defined in this file, or nothing.
