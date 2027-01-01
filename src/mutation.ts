@@ -1,10 +1,11 @@
 // What could a tool call have changed? Parsed once from its untyped input.
 import { Data, Match, Option, Schema } from "effect";
+import { asFilePath, type FilePath } from "./edge.js";
 
 export type Mutation = Data.TaggedEnum<{
   None: {};
   /** Only these files, so the index can be refreshed in place. */
-  Files: { readonly paths: readonly [string, ...string[]] };
+  Files: { readonly paths: readonly [FilePath, ...FilePath[]] };
   /** Anything may have changed. */
   Project: {};
 }>;
@@ -27,7 +28,7 @@ const fromTool = (tool: string, input: unknown): Mutation => {
   return Option.match(WithPath(input), {
     onNone: () => builtIn ? Mutation.Project() : Mutation.None(),
     onSome: ({ path }) =>
-      builtIn || WATCHED_FILE.test(path) ? Mutation.Files({ paths: [path] }) : Mutation.None(),
+      builtIn || WATCHED_FILE.test(path) ? Mutation.Files({ paths: [asFilePath(path)] }) : Mutation.None(),
   });
 };
 

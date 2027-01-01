@@ -51,19 +51,27 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       const path = yield* Path.Path;
       const config = yield* readProjectConfig(cwd);
       const { edges } = yield* link(snapshot);
-      const violations = checkBoundaries(edges, config.boundaries, (file) => path.relative(cwd, file));
-      return { rulesChecked: config.boundaries.length, ...applySuppressions(violations, config.suppressions) };
+      const status = config === undefined ? "Missing" : config.enabled ? "Configured" : "Disabled";
+      const boundaries = config?.enabled ? config.boundaries : [];
+      const suppressions = config?.enabled ? config.suppressions : [];
+      const violations = checkBoundaries(edges, boundaries, (file) => path.relative(cwd, file));
+      return {
+        config: status,
+        rulesChecked: boundaries.length,
+        ...applySuppressions(violations, suppressions),
+      };
     });
 
     /** Evaluate boundary rules, splitting findings into new, known and suppressed. */
     const check = Effect.fn("EdgeProject.check")(function*(cwd: string, snapshot: Snapshot) {
-      const { rulesChecked, active, suppressed } = yield* violationsIn(cwd, snapshot);
-      return { rulesChecked, suppressed, ...compareBaseline(active, yield* readBaseline(cwd)) };
+      const { config, rulesChecked, active, suppressed } = yield* violationsIn(cwd, snapshot);
+      return { config, rulesChecked, suppressed, ...compareBaseline(active, yield* readBaseline(cwd)) };
     });
 
     /** Accept the current unsuppressed findings. Returns how many were recorded. */
     const acceptBaseline = Effect.fn("EdgeProject.acceptBaseline")(function*(cwd: string, snapshot: Snapshot) {
-      const { active } = yield* violationsIn(cwd, snapshot);
+      const { config, active } = yield* violationsIn(cwd, snapshot);
+      if (config !== "Configured") return yield* Effect.fail(new Error(`Cannot write a baseline while project config is ${config.toLowerCase()}.`));
       const baseline = createBaseline(active);
       yield* writeBaseline(cwd, baseline);
       return baseline.entries.length;
