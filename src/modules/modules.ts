@@ -21,8 +21,15 @@ export const namedImports = (file: ts.SourceFile): Import[] =>
     const clause = statement.importClause;
     if (clause?.phaseModifier === ts.SyntaxKind.TypeKeyword) return [];
     const bindings = clause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) return [];
+    if (!bindings) return [];
     const specifier = asModuleSpecifier(statement.moduleSpecifier.text);
+    if (ts.isNamespaceImport(bindings)) return [{
+      _tag: "NamedImport" as const,
+      local: asBindingName(bindings.name.text),
+      imported: asBindingName("*"),
+      specifier,
+    }];
+    if (!ts.isNamedImports(bindings)) return [];
     return bindings.elements
       .filter((element) => !element.isTypeOnly)
       .map((element) => ({

@@ -80,3 +80,42 @@ test("an imported effect module is not also unknown", () => {
   const facts = analyze("/a.ts", "import { readFile } from 'node:fs'; export const f = () => readFile('x');");
   expect(facts.pending).toEqual([]);
 });
+
+
+test("resolves a namespace-imported member call", () => {
+  const found = run({
+    "/app.ts": "import * as h from './http'; export const viaLoad = () => h.load();",
+    "/http.ts": "export const load = () => fetch('/x');",
+  });
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain("viaLoad:/http.ts#load()");
+});
+
+test("resolves namespace members through named and star re-exports", () => {
+  const found = run({
+    "/app.ts": "import * as h from './barrel'; export const viaLoad = () => h.load();",
+    "/barrel.ts": "export * from './named';",
+    "/named.ts": "export { load as load } from './http';",
+    "/http.ts": "export const load = () => fetch('/x');",
+  });
+  expect(found).toHaveLength(1);
+  expect(found[0]).toContain("viaLoad:/http.ts#load()");
+});
+
+test("unresolved namespace members remain unknown", () => {
+  const found = run({
+    "/app.ts": "import * as h from './http'; export const viaLoad = () => h.missing();",
+    "/http.ts": "export const load = () => fetch('/x');",
+  });
+  expect(found).toEqual(["viaLoad:missing()"]);
+});
+
+test("ambiguous namespace members remain unknown", () => {
+  const found = run({
+    "/app.ts": "import * as h from './barrel'; export const viaLoad = () => h.load();",
+    "/barrel.ts": "export * from './one'; export * from './two';",
+    "/one.ts": "export const load = () => fetch('/one');",
+    "/two.ts": "export const load = () => fetch('/two');",
+  });
+  expect(found).toEqual(["viaLoad:load()"]);
+});

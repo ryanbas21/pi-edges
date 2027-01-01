@@ -131,7 +131,7 @@ export const linkDetailed = (
       const specifier = imported?.specifier ?? "";
       const target = imported ? resolve(file, imported.specifier) : undefined;
       const resolution: ExportResolution = target && imported
-        ? findExport(project, resolve, target, imported.imported)
+        ? findExport(project, resolve, target, pending.member ?? imported.imported)
         : missingExport;
 
       if (resolution._tag === "Resolved" && imported) {
@@ -143,7 +143,7 @@ export const linkDetailed = (
         calls.push({ from, to, line: pending.line });
         importResolutions.push({ _tag: "Resolved", from, local: pending.local, specifier, line: pending.line, target: to });
       } else {
-        own.push(unresolved(pending.from, pending.local, pending.line));
+        own.push(unresolved(pending.from, pending.member ?? pending.local, pending.line));
         if (!imported || !target) {
           importResolutions.push({ _tag: "MissingModule", from, local: pending.local, specifier, line: pending.line });
         } else if (resolution._tag === "AmbiguousExport") {

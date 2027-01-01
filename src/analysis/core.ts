@@ -289,7 +289,7 @@ export interface Facts {
   edges: ReadonlyArray<Direct | Unresolved>;
   calls: ReadonlyArray<{ from: string; to: string; line: number }>;
   // Calls to imported names, resolved once the other files are known.
-  pending: ReadonlyArray<{ from: string; local: string; line: number; construction?: boolean }>;
+  pending: ReadonlyArray<{ from: string; local: string; line: number; construction?: boolean; member?: string }>;
   imports: ReadonlyArray<Import>;
   exports: ReadonlyArray<Export>;
 }
@@ -339,10 +339,21 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const locals = new Set(imports.map((i) => i.local));
   const isImported = (scope: ReadonlyArray<string>) => (ref: ts.Expression): ref is ts.Identifier =>
     ts.isIdentifier(ref) && locals.has(asBindingName(ref.text)) && !resolveLocal(ref, scope, functions, containers, file);
+  const namespaceImports = new Set(imports.filter((item) => item.imported === asBindingName("*")).map((item) => item.local));
+  const namespaceMember = (ref: ts.Expression): ref is ts.PropertyAccessExpression =>
+    ts.isPropertyAccessExpression(ref) &&
+    ts.isIdentifier(ref.expression) &&
+    namespaceImports.has(asBindingName(ref.expression.text)) &&
+    !shadowsImported(ref.expression.text, ref);
+  const isPendingImport = (scope: ReadonlyArray<string>) => (ref: ts.Expression) =>
+    isImported(scope)(ref) || namespaceMember(ref);
   const pending = visits.flatMap(({ node, scope }) =>
-    referenced(node).filter(isImported(scope)).map((ref) => ({
-      from: qualified(scope), local: ref.text, line: lineOf(node),
+    referenced(node).filter(isPendingImport(scope)).map((ref) => ({
+      from: qualified(scope),
+      local: ts.isIdentifier(ref) ? ref.text : ref.expression.getText(file),
+      line: lineOf(node),
       construction: ts.isNewExpression(node),
+      ...(namespaceMember(ref) ? { member: ref.name.text } : {}),
     })),
   );
 
@@ -353,7 +364,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     const known =
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
       matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
-      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
+      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || namespaceMember(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
     return [unresolved(qualified(scope), name, lineOf(node))];
