@@ -1,5 +1,6 @@
+import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { compareBaseline, createBaseline } from "../src/baseline.js";
+import { BoundaryBaselineSchema, compareBaseline, createBaseline } from "../src/baseline.js";
 import type { BoundaryViolation } from "../src/policy.js";
 
 const violation = (line: number): BoundaryViolation => ({
@@ -35,4 +36,15 @@ test("baseline identity is collision-free when fields contain separators", () =>
   expect(baseline.entries).toHaveLength(1);
   expect(comparison.baselineViolations).toHaveLength(1);
   expect(comparison.newViolations).toHaveLength(1);
+});
+
+test("baseline schema rejects invalid versions and categories", () => {
+  expect(() => Schema.decodeUnknownSync(BoundaryBaselineSchema)({
+    version: 2,
+    entries: [],
+  })).toThrow();
+  expect(() => Schema.decodeUnknownSync(BoundaryBaselineSchema)({
+    version: 1,
+    entries: [{ rule: "x", file: "a.ts", fn: "run", primitive: "fetch", category: "invalid" }],
+  })).toThrow();
 });
