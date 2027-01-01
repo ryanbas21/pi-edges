@@ -1,194 +1,236 @@
-// Pure functional core: turns detected edges into design guidance.
-// No I/O — both find_edges and the mutation-enforcement hooks consume this.
-import type { Category, Finding } from "./edge.js";
+// Parse, don't validate: enrich findings once, then render guidance from facts.
+import { asFilePath, asFunctionDesignId, asFunctionName, type Category, type EffectCategory, type FilePath, type FunctionDesignId, type FunctionName, type Finding } from "./edge.js";
 
-/** A file's edges with paths already made relative to the project root. */
+export type { FilePath, FunctionDesignId, FunctionName } from "./edge.js";
+
+export type InjectionValue = "now" | "ids" | "responses";
+
 export interface FileEdges {
   readonly file: string;
   readonly edges: ReadonlyArray<Finding>;
 }
 
-/** Cover pathological counts without hiding what was counted. */
-const cap = <T>(items: ReadonlyArray<T>, limit: number): { shown: ReadonlyArray<T>; rest: number } => ({
+export interface Injection {
+  readonly category: EffectCategory;
+  readonly value: InjectionValue;
+}
+
+export interface FunctionDesign {
+  readonly id: FunctionDesignId;
+  readonly fn: FunctionName;
+  readonly direct: ReadonlyArray<Finding>;
+  readonly inherited: ReadonlyArray<Finding>;
+  readonly unresolved: ReadonlyArray<Finding>;
+  readonly injections: ReadonlyArray<Injection>;
+  readonly pureAfterInjection: boolean;
+}
+
+export interface FileDesign {
+  readonly file: FilePath;
+  readonly functions: ReadonlyArray<FunctionDesign>;
+  readonly categories: ReadonlyArray<EffectCategory>;
+  readonly empty: boolean;
+  readonly undetermined: boolean;
+  readonly effectful: boolean;
+}
+
+export interface DesignModel {
+  readonly files: ReadonlyArray<FileDesign>;
+  readonly missing: ReadonlyArray<FilePath>;
+  readonly functions: ReadonlyArray<FunctionDesign>;
+  readonly coreCandidates: ReadonlyArray<FunctionDesign>;
+  readonly injectionCandidates: ReadonlyArray<FunctionDesign>;
+  readonly effectfulFunctions: ReadonlyArray<FunctionDesign>;
+  readonly unresolvedFunctions: ReadonlyArray<FunctionDesign>;
+  readonly effectFiles: ReadonlyArray<FilePath>;
+}
+
+const cap = <T>(items: ReadonlyArray<T>, limit: number) => ({
   shown: items.slice(0, limit),
   rest: Math.max(0, items.length - limit),
 });
 
-/** Name the value most worth injecting to remove an effect. */
-const injectable = (category: Category): string | undefined =>
-  category === "clock" ? "now" :
-  category === "random" ? "ids" :
-  category === "network" ? "responses" : undefined;
-
-const catLabel: Record<Category, string> = {
-  network: "network",
-  fs: "file",
-  process: "process",
-  clock: "clock",
-  random: "random",
-  timer: "timer",
-  storage: "storage",
-  dom: "dom",
-  console: "logging",
-  unknown: "unknown",
+const categoryLabel: Readonly<Record<Category, string>> = {
+  network: "network", fs: "file", process: "process", clock: "clock",
+  random: "random", timer: "timer", storage: "storage", dom: "dom",
+  console: "logging", unknown: "unknown",
 };
 
-const labelOf = (edges: ReadonlyArray<Finding>): string =>
-  [...new Set(edges.map((e) => catLabel[e.category]))].join("/");
+const injectable = (category: Category): Injection | undefined =>
+  category === "clock" ? { category, value: "now" } :
+  category === "random" ? { category, value: "ids" } :
+  category === "network" ? { category, value: "responses" } : undefined;
 
-interface Classified {
-  readonly core: string[];
-  readonly edges: string[];
-  readonly unknown: string[];
-  readonly effectFiles: string[];
-  readonly injectCandidates: Array<{ id: string; value: string }>;
-  /** No edges at all. */
-  readonly empty: string[];
-  /** No recognized effects, but calls the analyzer could not resolve. */
-  readonly undetermined: string[];
-}
+const unique = <T>(items: ReadonlyArray<T>): ReadonlyArray<T> => [...new Set(items)];
 
-const classify = (files: ReadonlyArray<FileEdges>): Classified => {
-  const core: string[] = [];
-  const edges: string[] = [];
-  const unknown: string[] = [];
-  const effectFiles = new Set<string>();
-  const injectCandidates: Array<{ id: string; value: string }> = [];
-  const empty: string[] = [];
-  const undetermined: string[] = [];
+const groupFindings = (findings: ReadonlyArray<Finding>) =>
+  Object.entries(findings.reduce<Record<string, ReadonlyArray<Finding>>>(
+    (groups, finding) => ({
+      ...groups,
+      [finding.fn]: [...(groups[finding.fn] ?? []), finding],
+    }),
+    {},
+  ));
 
-  for (const { file, edges: all } of files) {
-    if (all.length === 0) empty.push(file);
-    else if (all.every((e) => e.category === "unknown")) undetermined.push(file);
-    const byFn = new Map<string, Finding[]>();
-    for (const e of all) {
-      const group = byFn.get(e.fn) ?? [];
-      group.push(e);
-      byFn.set(e.fn, group);
-    }
-    for (const [fn, found] of byFn) {
-      const id = `${file}#${fn}`;
-      // Confidence records where an edge came from. The primitive's text cannot:
-      // `new Date()` ends in `()` and a same-file callee has no `#`.
-      const concrete = found.filter((e) => e.category !== "unknown");
-      const direct = concrete.filter((e) => e.confidence === "high");
-      const inherited = concrete.filter((e) => e.confidence !== "high");
-      const unresolved = found.filter((e) => e.category === "unknown");
-
-      if (unresolved.length) {
-        unknown.push(`${id} — unresolved call${unresolved.length > 1 ? "s" : ""} ${unresolved.map((e) => `\`${e.primitive}\``).join(", ")}; inspect before calling this function pure`);
-      }
-      if (concrete.length === 0) continue;
-
-      effectFiles.add(file);
-      const own = cap(direct.map((e) => e.primitive), 3);
-      const via = cap(inherited.map((e) => e.primitive), 3);
-      const ownList = `${own.shown.join(", ")}${own.rest ? ` (+${own.rest} more)` : ""}`;
-      const viaList = `${via.shown.join(", ")}${via.rest ? ` (+${via.rest} more)` : ""}`;
-
-      if (direct.length === 0) {
-        edges.push(`${id} currently uses ${labelOf(inherited)} effects via ${viaList}; pass the result in instead of calling`);
-        continue;
-      }
-      const also = inherited.length ? `; also inherits ${labelOf(inherited)} via ${viaList}` : "";
-      edges.push(`${id} — reaches ${labelOf(direct)} through ${ownList}${also}`);
-
-      // Only a function that reads the clock or randomness itself can take it as a value.
-      const value = direct.map((e) => e.category).filter((c) => c === "clock" || c === "random").map(injectable)[0];
-      if (value) {
-        // Passing the value in only makes it pure if nothing else is left over.
-        const becomesPure = direct.every((e) => injectable(e.category) === value) && !inherited.length && !unresolved.length;
-        core.push(`${id} (${labelOf(direct)} — pass \`${value}\` in${becomesPure ? " to make it pure" : ""})`);
-        if (becomesPure) injectCandidates.push({ id, value });
-      }
-    }
-  }
-  return { core, edges, unknown, effectFiles: [...effectFiles], injectCandidates, empty, undetermined };
+const buildFunction = (file: FilePath, fn: FunctionName, findings: ReadonlyArray<Finding>): FunctionDesign => {
+  const direct = findings.filter((item) => item.category !== "unknown" && item.confidence === "high");
+  const inherited = findings.filter((item) => item.category !== "unknown" && item.confidence !== "high");
+  const unresolved = findings.filter((item) => item.category === "unknown");
+  const injections = unique(direct.map((item) => item.category))
+    .flatMap((category) => {
+      const candidate = injectable(category);
+      return candidate ? [candidate] : [];
+    });
+  const pureAfterInjection = direct.length > 0 &&
+    direct.every((item) => item.category === "clock" || item.category === "random") &&
+    inherited.length === 0 && unresolved.length === 0;
+  return {
+    id: asFunctionDesignId(file, fn), fn, direct, inherited, unresolved, injections, pureAfterInjection,
+  };
 };
 
-/** Per-file design notes: which functions are effectful, which can be made pure. */
-export const designNotesFor = (files: ReadonlyArray<FileEdges>): string => {
-  const c = classify(files);
-  const lines: string[] = ["Design notes:"];
-  for (const file of c.empty) {
-    lines.push(`${file}: no effects detected; candidate pure/core module. Keep it effect-free; pass values in.`);
-  }
-  for (const file of c.undetermined) {
-    lines.push(`${file}: purity unknown; no recognized effects, but some calls are unresolved.`);
-  }
-  if (c.core.length) {
-    const { shown, rest } = cap(c.core, 6);
-    lines.push("Pure/core candidates (inject values, not calls):", ...shown.map((l) => `  ${l}`));
-    if (rest) lines.push(`  ... ${rest} more functions could take values in`);
-  } else if (!c.empty.length && !c.unknown.length) {
-    lines.push("No effect-free functions found: add pure helpers here rather than effects.");
-  }
-  if (c.edges.length) {
-    const { shown, rest } = cap(c.edges, 8);
-    lines.push("Existing effect edges:", ...shown.map((l) => `  ${l}`));
-    if (rest) lines.push(`  ... ${rest} more effectful functions`);
-  }
-  if (c.unknown.length) {
-    const { shown, rest } = cap(c.unknown, 4);
-    lines.push("Unresolved (not proof of purity):", ...shown.map((l) => `  ${l}`));
-    if (rest) lines.push(`  ... ${rest} more functions with unresolved calls`);
-  }
-  lines.push("Missing edges does not prove purity; inspect unresolved calls and injected dependencies.");
-  return lines.join("\n");
+/** Build the semantic model once. Display text is never used as analysis input. */
+export const analyzeDesign = (
+  files: ReadonlyArray<FileEdges>,
+  missing: ReadonlyArray<string> = [],
+): DesignModel => {
+  const analyzedFiles = files.map(({ file, edges }): FileDesign => {
+    const path = asFilePath(file);
+    const functions = groupFindings(edges).map(([fn, findings]) => buildFunction(path, asFunctionName(fn), findings));
+    const categories = unique(edges
+      .map((item) => item.category)
+      .filter((category): category is EffectCategory => category !== "unknown"));
+    return {
+      file: path, functions, categories,
+      empty: edges.length === 0,
+      undetermined: edges.length > 0 && categories.length === 0,
+      effectful: categories.length > 0,
+    };
+  });
+  const functions = analyzedFiles.flatMap((file) => file.functions);
+  return {
+    files: analyzedFiles,
+    missing: missing.map(asFilePath),
+    functions,
+    coreCandidates: functions.filter((fn) => fn.injections.some((item) => item.category === "clock" || item.category === "random")),
+    injectionCandidates: functions.filter((fn) => fn.injections.length > 0),
+    effectfulFunctions: functions.filter((fn) => fn.direct.length > 0 || fn.inherited.length > 0),
+    unresolvedFunctions: functions.filter((fn) => fn.unresolved.length > 0),
+    effectFiles: analyzedFiles.filter((file) => file.effectful).map((file) => file.file),
+  };
 };
 
-/**
- * The full footer appended to find_edges results: per-file summary lines plus
- * the design notes and an explicit next step. `lookup` returns `undefined` for
- * paths the index could not read.
- */
+const labelsOf = (findings: ReadonlyArray<Finding>): string =>
+  unique(findings.map((item) => categoryLabel[item.category])).join("/");
+
+const primitiveList = (findings: ReadonlyArray<Finding>): string => {
+  const result = cap(findings.map((item) => item.primitive), 3);
+  return result.shown.join(", ") + (result.rest ? " (+" + result.rest + " more)" : "");
+};
+
+const functionLines = (fn: FunctionDesign): ReadonlyArray<string> => [
+  ...(fn.unresolved.length ? [
+    fn.id + " — unresolved call" + (fn.unresolved.length > 1 ? "s" : "") + " " +
+      fn.unresolved.map((item) => "`" + item.primitive + "`").join(", ") +
+      "; inspect before calling this function pure",
+  ] : []),
+  ...(fn.direct.length ? [
+    fn.id + " — reaches " + labelsOf(fn.direct) + " through " + primitiveList(fn.direct) +
+      (fn.inherited.length ? "; also inherits " + labelsOf(fn.inherited) + " via " + primitiveList(fn.inherited) : ""),
+  ] : []),
+  ...(!fn.direct.length && fn.inherited.length ? [
+    fn.id + " currently uses " + labelsOf(fn.inherited) + " effects via " + primitiveList(fn.inherited) +
+      "; pass the result in instead of calling",
+  ] : []),
+];
+
+const renderBody = (model: DesignModel): ReadonlyArray<string> => {
+  const core = cap(model.coreCandidates, 6);
+  const effectLines = model.effectfulFunctions.flatMap(functionLines)
+    .filter((line) => line.includes("reaches") || line.includes("currently uses"));
+  const effects = cap(effectLines, 8);
+  const unresolvedLines = model.unresolvedFunctions.flatMap(functionLines)
+    .filter((line) => line.includes("unresolved call"));
+  const unresolved = cap(unresolvedLines, 4);
+  return [
+    ...model.files.filter((file) => file.empty).map((file) =>
+      file.file + ": no effects detected; candidate pure/core module. Keep it effect-free; pass values in."),
+    ...model.files.filter((file) => file.undetermined).map((file) =>
+      file.file + ": purity unknown; no recognized effects, but some calls are unresolved."),
+    ...(core.shown.length ? [
+      "Pure/core candidates (inject values, not calls):",
+      ...core.shown.map((fn) => "  " + fn.id + " (" +
+        fn.injections.map((item) => item.category + " — pass `" + item.value + "` in").join("; ") +
+        (fn.pureAfterInjection ? " to make it pure)" : ")")),
+      ...(core.rest ? ["  ... " + core.rest + " more functions could take values in"] : []),
+    ] : !model.files.some((file) => file.empty) && !model.coreCandidates.length ? [
+      "No effect-free functions found: add pure helpers here rather than effects.",
+    ] : []),
+    ...(effects.shown.length ? [
+      "Existing effect edges:",
+      ...effects.shown.map((line) => "  " + line),
+      ...(effects.rest ? ["  ... " + effects.rest + " more effectful functions"] : []),
+    ] : []),
+    ...(unresolved.shown.length ? [
+      "Unresolved (not proof of purity):",
+      ...unresolved.shown.map((line) => "  " + line),
+      ...(unresolved.rest ? ["  ... " + unresolved.rest + " more functions with unresolved calls"] : []),
+    ] : []),
+    "Missing edges does not prove purity; inspect unresolved calls and injected dependencies.",
+  ];
+};
+
+export const designNotesFor = (files: ReadonlyArray<FileEdges>): string =>
+  ["Design notes:", ...renderBody(analyzeDesign(files))].join("\n");
+
 export const designNotes = (
   paths: ReadonlyArray<string>,
   lookup: (file: string) => ReadonlyArray<Finding> | undefined,
 ): string => {
-  const files: FileEdges[] = [];
-  const missing: string[] = [];
-  for (const file of paths) {
-    const edges = lookup(file);
-    if (!edges) missing.push(file);
-    else files.push({ file, edges });
-  }
-  const c = classify(files);
-  const lines: string[] = ["Design notes:"];
-  for (const file of missing) lines.push(`${file}: not indexed (unreadable, ignored, or not a source file).`);
-  for (const file of c.effectFiles) {
-    const cats = [...new Set((files.find((f) => f.file === file)?.edges ?? []).filter((e) => e.category !== "unknown").map((e) => e.category))];
-    const fns = [...new Set((files.find((f) => f.file === file)?.edges ?? []).filter((e) => e.category !== "unknown").map((e) => `${file}#${e.fn}`))];
-    const { shown, rest } = cap(fns, 4);
-    lines.push(`${file} [${cats.join("/")}]: ${shown.join(", ")}${rest ? ` (+${rest} more)` : ""}`);
-  }
-  if (!files.length && !missing.length) lines.push("No files analyzed.");
-  const body = designNotesFor(files).split("\n").slice(1);
-  lines.push(...body);
-  lines.push(nextStepAdvice(c.injectCandidates, c.effectFiles));
-  return lines.join("\n");
+  const resolved = paths.map((file) => ({ file, edges: lookup(file) }));
+  const model = analyzeDesign(
+    resolved.flatMap(({ file, edges }) => edges === undefined ? [] : [{ file, edges }]),
+    resolved.filter((item) => item.edges === undefined).map((item) => item.file),
+  );
+  const summaries = [
+    ...model.missing.map((file) => file + ": not indexed (unreadable, ignored, or not a source file)."),
+    ...model.files.filter((file) => file.effectful).map((file) => {
+      const functions = file.functions.filter((fn) => fn.direct.length || fn.inherited.length);
+      const result = cap(functions.map((fn) => fn.id), 4);
+      return file.file + " [" + file.categories.join("/") + "]: " + result.shown.join(", ") +
+        (result.rest ? " (+" + result.rest + " more)" : "");
+    }),
+    ...(!model.files.length && !model.missing.length ? ["No files analyzed."] : []),
+  ];
+  return [
+    "Design notes:", ...summaries, ...renderBody(model),
+    nextStepAdvice(model.coreCandidates.filter((fn) => fn.pureAfterInjection), model.effectFiles),
+  ].join("\n");
 };
 
-/** One-line next step that names the files/functions to keep pure/effectful. */
-const nextStepAdvice = (  candidates: ReadonlyArray<{ id: string; value: string }>,
-  effectFiles: ReadonlyArray<string>,
+const nextStepAdvice = (
+  candidates: ReadonlyArray<FunctionDesign>,
+  effectFiles: ReadonlyArray<FilePath>,
 ): string => {
-  const parts: string[] = [];
-  if (effectFiles.length) {
-    const { shown, rest } = cap(effectFiles, 4);
-    parts.push(`keep new effects in ${shown.join(", ")}${rest ? ` (+${rest} more)` : ""}`);
-  }
-  if (candidates.length) {
-    const { shown, rest } = cap(candidates, 4);
-    const clauses = shown.map((c) => `${c.id} pure by passing \`${c.value}\` in`);
-    parts.push(`keep ${clauses.join("; ")}${rest ? `; ${rest} more candidates` : ""}`);
-  }
-  if (!parts.length) return "Next: keep new effects out of pure modules; pass values in rather than calling out.";
-  return `Next: ${parts.join("; ")}.`;
+  const effects = cap(effectFiles, 4);
+  const effectAdvice = effectFiles.length
+    ? ["keep new effects in " + effects.shown.join(", ") + (effects.rest ? " (+" + effects.rest + " more)" : "")]
+    : [];
+  const candidateResult = cap(candidates, 4);
+  const candidateAdvice = candidates.length
+    ? ["keep " + candidateResult.shown.map((fn) =>
+        fn.id + " pure by passing " + fn.injections.map((item) => "`" + item.value + "`").join(" and ") + " in").join("; ") +
+        (candidateResult.rest ? "; " + candidateResult.rest + " more candidates" : "")]
+    : [];
+  const parts = [...effectAdvice, ...candidateAdvice];
+  return parts.length
+    ? "Next: " + parts.join("; ") + "."
+    : "Next: keep new effects out of pure modules; pass values in rather than calling out.";
 };
 
-/** Pointer used when post-edit enforcement detects a newly added effect. */
 export const mutationAdvice = (files: ReadonlyArray<string>): string => {
-  const { shown, rest } = cap(files, 5);
-  return `Design: run find_edges on ${shown.join(", ")}${rest ? ` (+${rest} more files)` : ""} to pick the owning module, then move each effect to a shell module and pass values in.`;
+  const result = cap(files, 5);
+  return "Design: run find_edges on " + result.shown.join(", ") +
+    (result.rest ? " (+" + result.rest + " more files)" : "") +
+    " to pick the owning module, then move each effect to a shell module and pass values in.";
 };
