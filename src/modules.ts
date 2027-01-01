@@ -1,6 +1,7 @@
 // Parse module declarations into semantic import/export variants.
 import ts from "typescript";
 import { asBindingName, asModuleSpecifier, type BindingName, type ModuleSpecifier } from "./bindings.js";
+import { asFunctionName, type FunctionName } from "./edge.js";
 
 export type Import = Readonly<{
   _tag: "NamedImport";
@@ -10,7 +11,7 @@ export type Import = Readonly<{
 }>;
 
 export type Export =
-  | Readonly<{ _tag: "LocalExport"; name: BindingName; fn: string }>
+  | Readonly<{ _tag: "LocalExport"; name: BindingName; fn: FunctionName }>
   | Readonly<{ _tag: "ReExport"; name: BindingName; imported: BindingName; specifier: ModuleSpecifier }>
   | Readonly<{ _tag: "StarExport"; specifier: ModuleSpecifier }>;
 
@@ -68,6 +69,6 @@ export const namedExports = (file: ts.SourceFile): Export[] =>
     return names.map((name) => ({
       _tag: "LocalExport",
       name: asBindingName(name),
-      fn: ts.isClassDeclaration(statement) ? `${name}.constructor` : name,
+      fn: asFunctionName(ts.isClassDeclaration(statement) ? `${name}.constructor` : name),
     }));
   });
