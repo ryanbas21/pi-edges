@@ -6,7 +6,7 @@ import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, type Facts } from "./core.js";
 import { EffectCategory } from "./edge.js";
-import { readProjectConfig, type ConfigRead } from "./config.js";
+import { readProjectConfig, type ProjectConfig } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
 const Entry = Schema.fromJsonString(
@@ -71,7 +71,7 @@ export interface Cache {
 /** Per-index cache view. Only the effect registry keys facts, so editing
  * boundary rules, suppressions, or `enabled` never triggers re-analysis. */
 export interface CacheIndex {
-  readonly config: ConfigRead;
+  readonly config: ProjectConfig | undefined;
   readonly factsIn: (file: string) => Effect.Effect<Facts, CacheE, CacheR>;
   readonly prune: (survivors: ReadonlyArray<string>) => Effect.Effect<void, never, CacheR>;
 }
@@ -89,7 +89,7 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
       const config = yield* readProjectConfig(cwd);
       const version = yield* analyzerVersion;
       // Only effects change a file's facts; rule tuning must not re-analyze.
-      const registry = config._tag === "Valid" ? config.config.effects : [];
+      const registry = config?.effects ?? [];
       const registryHash = yield* sha256(JSON.stringify(registry));
       const directory = path.join(cwd, ".pi", "cache", "edges");
 
