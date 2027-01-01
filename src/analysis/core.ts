@@ -339,7 +339,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
 
   const direct = visits.flatMap(({ node, scope }): Direct[] => {
     const found = matchNode(node, file, imported, sources, modules);
-    return found ? [{ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) }] : [];
+    return found ? [Schema.decodeUnknownSync(DirectSchema)({ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) })] : [];
   });
   const calls: Array<Facts["calls"][number]> = visits.flatMap(({ node, scope }) =>
     referenced(node).flatMap((ref) => {
