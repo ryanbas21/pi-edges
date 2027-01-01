@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { analyze } from "../src/core.js";
 import { link } from "../src/link.js";
 import { traceEffects } from "../src/trace.js";
+import { functionId } from "../src/edge.js";
 
 test("traces an imported call to its direct network effect", () => {
   const root = "/project";
@@ -36,8 +37,8 @@ test("returns no traces for missing functions and supports category filtering", 
 test("trace identity does not collide when file and function names contain separators", () => {
   const graph = new Map([
     ["/root.ts", [
-      { _tag: "Call" as const, fn: "main", target: { file: "/a#b", fn: "c" }, category: "network" as const, confidence: "medium" as const, line: 1 },
-      { _tag: "Call" as const, fn: "main", target: { file: "/a", fn: "b#c" }, category: "network" as const, confidence: "medium" as const, line: 1 },
+      { _tag: "Call" as const, fn: "main", target: functionId("/a#b", "c"), category: "network" as const, confidence: "medium" as const, line: 1 },
+      { _tag: "Call" as const, fn: "main", target: functionId("/a", "b#c"), category: "network" as const, confidence: "medium" as const, line: 1 },
     ]],
     ["/a#b", [{ _tag: "Direct" as const, fn: "c", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 2 }]],
     ["/a", [{ _tag: "Direct" as const, fn: "b#c", primitive: "fetch", category: "network" as const, confidence: "high" as const, line: 2 }]],

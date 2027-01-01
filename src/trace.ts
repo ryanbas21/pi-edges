@@ -1,10 +1,6 @@
-import { type Category, type Confidence, type Edge, type FunctionId, functionKey, toFinding } from "./edge.js";
+import { functionId, type Category, type Confidence, type Edge, type FunctionId, functionKey, toFinding } from "./edge.js";
 
-export interface TraceStep {
-  file: string;
-  fn: string;
-  line: number;
-}
+export interface TraceStep extends FunctionId { readonly line: number }
 
 export interface EffectTrace {
   category: Category;
@@ -26,29 +22,29 @@ export const traceEffects = (
   onlyCategory?: Category,
 ): EffectTrace[] => {
   const visit = (
-    currentFile: string,
-    currentFn: string,
+    at: FunctionId,
     category: Category,
     seen: ReadonlySet<string>,
   ): EffectTrace[] => {
-    const key = functionKey({ file: currentFile, fn: currentFn });
+    const { file: currentFile, fn: currentFn } = at;
+    const key = functionKey(at);
     if (seen.has(key)) return [];
     const nextSeen = new Set(seen).add(key);
     const edges = graph.get(currentFile)?.filter((edge) => edge.fn === currentFn && edge.category === category) ?? [];
     return edges.flatMap((edge) => {
       const target: FunctionId | undefined = edge._tag === "Call" ? edge.target : undefined;
       if (target) {
-        const nested = visit(target.file, target.fn, category, nextSeen);
+        const nested = visit(target, category, nextSeen);
         if (nested.length) {
           return nested.map((trace) => ({
             ...trace,
-            steps: [{ file: currentFile, fn: currentFn, line: edge.line }, ...trace.steps],
+            steps: [{ ...at, line: edge.line }, ...trace.steps],
           }));
         }
       }
       return [{
         category,
-        steps: [{ file: currentFile, fn: currentFn, line: edge.line }],
+        steps: [{ ...at, line: edge.line }],
         effect: { primitive: toFinding(edge, currentFile).primitive, confidence: edge.confidence, line: edge.line },
       }];
     });
@@ -59,7 +55,8 @@ export const traceEffects = (
       .filter((edge) => edge.fn === fn && (onlyCategory === undefined || edge.category === onlyCategory))
       .map((edge) => edge.category),
   )];
-  const traces = categories.flatMap((category) => visit(file, fn, category, new Set()));
+  const target = functionId(file, fn);
+  const traces = categories.flatMap((category) => visit(target, category, new Set()));
   const unique = new Map<string, EffectTrace>();
   for (const trace of traces) {
     const key = JSON.stringify([

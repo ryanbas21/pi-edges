@@ -1,8 +1,8 @@
 // Pure call-graph propagation. Knows nothing about syntax or files.
-import { type Category, type FunctionId, functionKey, type ViaCall } from "./edge.js";
+import { type Category, type FilePath, type FunctionId, functionKey, type ViaCall } from "./edge.js";
 
 export interface Call { from: FunctionId; to: FunctionId; line: number }
-export interface Inherited { file: string; edge: ViaCall }
+export interface Inherited { readonly file: FilePath; readonly edge: ViaCall }
 
 // Effects a caller inherits from its callees, one per function and category.
 // Runs to a fixed point, so recursion and cycles terminate.

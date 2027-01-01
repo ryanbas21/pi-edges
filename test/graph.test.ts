@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { functionId } from "../src/edge.js";
 import { taint } from "../src/graph.js";
 
-const id = (fn: string) => ({ file: "/app.ts", fn });
+const id = (fn: string) => functionId("/app.ts", fn);
 
 test("does not retain an unknown edge when a callee later gains a concrete effect", () => {
   const inherited = taint(

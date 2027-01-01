@@ -7,7 +7,17 @@ export type Category = (typeof Category)[number];
 export const Confidence = ["high", "medium", "low"] as const;
 export type Confidence = (typeof Confidence)[number];
 
-export interface FunctionId { readonly file: string; readonly fn: string }
+/** Semantic identities are constructed once at analysis boundaries. */
+export type Brand<Value, Name extends string> = Value & { readonly __brand: Name };
+export type FilePath = Brand<string, "FilePath">;
+export type FunctionName = Brand<string, "FunctionName">;
+export type FunctionId = Readonly<{ file: FilePath; fn: FunctionName }>;
+export const asFilePath = (value: string): FilePath => value as FilePath;
+export const asFunctionName = (value: string): FunctionName => value as FunctionName;
+export const functionId = (file: string, fn: string): FunctionId => ({
+  file: asFilePath(file),
+  fn: asFunctionName(fn),
+});
 
 /** A collision-free map key. It is never parsed back. */
 export const functionKey = ({ file, fn }: FunctionId) => JSON.stringify([file, fn]);

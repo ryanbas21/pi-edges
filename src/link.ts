@@ -1,6 +1,6 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
 import type { Facts } from "./core.js";
-import { type Edge, type FunctionId, unresolved } from "./edge.js";
+import { functionId, type Edge, type FunctionId, unresolved } from "./edge.js";
 import { type Call, taint } from "./graph.js";
 import { candidates, findPackage, type Package } from "./workspace.js";
 
@@ -65,7 +65,7 @@ export const linkDetailed = (
   packages: ReadonlyArray<Package> = [],
 ): LinkedProject => {
   const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
-  const id = (file: string, fn: string): FunctionId => ({ file, fn });
+  const id = (file: string, fn: string): FunctionId => functionId(file, fn);
   const result = new Map<string, Edge[]>([...project.keys()].map((file) => [file, []]));
   const calls: Call[] = [];
   const knownFunctions = (file: string) => {
