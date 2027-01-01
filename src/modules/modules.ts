@@ -1,4 +1,4 @@
-// Parse TypeScript module syntax into validated semantic module facts.
+// Parse TypeScript module syntax into schema-backed semantic module facts.
 import { Schema } from "effect";
 import ts from "typescript";
 import { BindingNameSchema, ModuleSpecifierSchema } from "../bindings/bindings.js";
@@ -128,7 +128,9 @@ export const namedExports = (file: ts.SourceFile): Export[] => {
             return [parseExport({
               _tag: "ReExport",
               name,
-              imported: { _tag: "Named", name: local },
+              imported: local === "default"
+                ? { _tag: "Default" }
+                : { _tag: "Named", name: local },
               specifier,
             })];
           }
