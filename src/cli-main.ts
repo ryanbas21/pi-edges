@@ -5,7 +5,8 @@ import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { Command } from "effect/cli";
 import { cliCommand } from "./integration/cli.js";
 import { loggerLayer } from "./integration/logger.js";
-import { EdgeProject } from "./project/service.js";\nimport manifest from "../package.json" with { type: "json" };
+import { EdgeProject } from "./project/service.js";
+import manifest from "../package.json" with { type: "json" };
 
 const shown = new Set<string>();
 // Warnings go to stderr: stdout carries reports and `graph > file.mmd`.
