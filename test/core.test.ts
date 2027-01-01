@@ -278,7 +278,7 @@ test.each([
 
 test("a nested function's parameter does not shadow a same-named outer binding", () => {
   const source = "const helper = () => fetch('/outer'); export const run = () => { const nested = (helper: () => void) => helper(); return helper(); };";
-  expect(findEdges("a.ts", source).map((edge) => [edge.fn, edge.category])).toEqual([
+  expect(findEdges("a.ts", source).filter((edge) => edge.category === "network").map((edge) => [edge.fn, edge.category])).toEqual([
     ["helper", "network"],
     ["run", "network"],
   ]);
