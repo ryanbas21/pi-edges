@@ -3,13 +3,11 @@ import { Schema } from "effect";
 import type { EffectCategory } from "../effects/edge.js";
 
 export const BindingNameSchema = Schema.String.pipe(
-  Schema.filter((value) => value.length > 0),
   Schema.brand("BindingName"),
 );
 export type BindingName = typeof BindingNameSchema.Type;
 
 export const ModuleSpecifierSchema = Schema.String.pipe(
-  Schema.filter((value) => value.length > 0),
   Schema.brand("ModuleSpecifier"),
 );
 export type ModuleSpecifier = typeof ModuleSpecifierSchema.Type;
