@@ -54,8 +54,10 @@ export const ExportSchema = Schema.Union([
 ]);
 export type Export = typeof ExportSchema.Type;
 
-const parseImport = Schema.decodeUnknownSync(ImportSchema);
-const parseExport = Schema.decodeUnknownSync(ExportSchema);
+const decodeImport = Schema.decodeUnknownSync(ImportSchema);
+const parseImport = (input: unknown): Import => decodeImport(input);
+const decodeExport = Schema.decodeUnknownSync(ExportSchema);
+const parseExport = (input: unknown): Export => decodeExport(input);
 
 export const importedNameOf = (name: ImportedName): string => {
   switch (name._tag) {
@@ -99,7 +101,7 @@ export const namedImports = (file: ts.SourceFile): Import[] =>
           specifier,
         })));
     }
-    return candidates.map(parseImport);
+    return candidates.map((candidate) => parseImport(candidate));
   });
 
 const isExported = (node: ts.Statement) => {
@@ -109,7 +111,7 @@ const isExported = (node: ts.Statement) => {
 
 export const namedExports = (file: ts.SourceFile): Export[] => {
   const imports = namedImports(file);
-  return file.statements.flatMap((statement) => {
+  return file.statements.flatMap((statement): Export[] => {
     if (ts.isExportDeclaration(statement)) {
       if (statement.isTypeOnly) return [];
       const specifier = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
