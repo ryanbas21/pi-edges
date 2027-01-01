@@ -1,23 +1,49 @@
-import { Predicate } from "effect";
+import { Schema } from "effect";
 
-export interface Package {
-  name: string;
-  manifest: string; // path to its package.json
-  exports?: unknown;
-  source?: string;
-  types?: string;
-  module?: string;
-  main?: string;
-}
+export interface PackageExportsMap { readonly [key: string]: PackageExports }
+export type PackageExports = string | null | ReadonlyArray<PackageExports> | PackageExportsMap;
+
+export const PackageExportsSchema: Schema.Codec<PackageExports> = Schema.suspend((): Schema.Codec<PackageExports> =>
+  Schema.Union([
+    Schema.String,
+    Schema.Null,
+    Schema.Array(Schema.suspend((): Schema.Codec<PackageExports> => PackageExportsSchema)),
+    Schema.Record(Schema.String, Schema.suspend((): Schema.Codec<PackageExports> => PackageExportsSchema)),
+  ]),
+);
+
+export const PackageManifestSchema = Schema.Struct({
+  name: Schema.optionalKey(Schema.String),
+  exports: Schema.optionalKey(PackageExportsSchema),
+  source: Schema.optionalKey(Schema.String),
+  types: Schema.optionalKey(Schema.String),
+  module: Schema.optionalKey(Schema.String),
+  main: Schema.optionalKey(Schema.String),
+});
+export type PackageManifest = typeof PackageManifestSchema.Type;
+
+export const PackageSchema = Schema.Struct({
+  name: Schema.String,
+  manifest: Schema.String,
+  exports: Schema.optionalKey(PackageExportsSchema),
+  source: Schema.optionalKey(Schema.String),
+  types: Schema.optionalKey(Schema.String),
+  module: Schema.optionalKey(Schema.String),
+  main: Schema.optionalKey(Schema.String),
+});
+export type Package = typeof PackageSchema.Type;
 
 // Every file path mentioned by one `exports` entry, across all conditions.
-const strings = (entry: unknown): string[] => {
-  if (Predicate.isString(entry)) return [entry];
-  return Predicate.isObjectOrArray(entry) ? Object.values(entry).flatMap(strings) : [];
+const strings = (entry: PackageExports): string[] => {
+  if (typeof entry === "string") return [entry];
+  if (entry === null) return [];
+  return Array.isArray(entry)
+    ? entry.flatMap(strings)
+    : Object.values(entry).flatMap(strings);
 };
 
 // Targets of a wildcard key such as "./features/*", if `subpath` matches it.
-const expand = (key: string, entry: unknown, subpath: string): string[] => {
+const expand = (key: string, entry: PackageExports, subpath: string): string[] => {
   const [before, after] = key.split("*") as [string, string?];
   if (after === undefined || !subpath.startsWith(before) || !subpath.endsWith(after)) return [];
   const match = subpath.slice(before.length, subpath.length - after.length);
@@ -25,10 +51,10 @@ const expand = (key: string, entry: unknown, subpath: string): string[] => {
 };
 
 // `exports` is either a map keyed by subpath, or shorthand for the "." entry.
-const isSubpathMap = (exports: unknown): exports is Record<string, unknown> =>
-  Predicate.isObjectOrArray(exports) && Object.keys(exports).some((key) => key.startsWith("."));
+const isSubpathMap = (exports: PackageExports): exports is Readonly<Record<string, PackageExports>> =>
+  typeof exports === "object" && exports !== null && !Array.isArray(exports) && Object.keys(exports).some((key) => key.startsWith("."));
 
-const exported = (exports: unknown, subpath: string): string[] => {
+const exported = (exports: PackageExports, subpath: string): string[] => {
   if (!isSubpathMap(exports)) return subpath === "." ? strings(exports) : [];
   if (subpath in exports) return strings(exports[subpath]);
   return Object.entries(exports).flatMap(([key, entry]) => expand(key, entry, subpath));
@@ -44,9 +70,9 @@ const sources = (target: string): string[] => {
 
 // Candidate paths relative to the manifest, best first.
 export const candidates = (pkg: Package, subpath: string): string[] => {
-  const main = subpath === "." ? [pkg.source, pkg.types, pkg.module, pkg.main].filter(Predicate.isNotUndefined) : [];
+  const main = subpath === "." ? [pkg.source, pkg.types, pkg.module, pkg.main].filter((value): value is string => value !== undefined) : [];
   const rest = subpath === "." ? "index" : subpath.slice(2);
-  const declared = [...exported(pkg.exports, subpath), ...main].flatMap(sources);
+  const declared = [...exported(pkg.exports ?? null, subpath), ...main].flatMap(sources);
   return [...declared, `./src/${rest}`, `./${rest}`];
 };
 
