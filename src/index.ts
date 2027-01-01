@@ -15,6 +15,9 @@ import type { Snapshot } from "./project.js";
 import { designNotes, mutationAdvice } from "./design.js";
 import { EdgeProject } from "./service.js";
 import { attempt } from "./errors.js";
+import { configState, disableProjectConfig } from "./config.js";
+import { formatAdvisoryEffects } from "./advisory.js";
+import { INIT_CHOICES, INIT_PROMPT, unconfiguredMessage } from "./onboarding.js";
 import { loggerLayer } from "./logger.js";
 
 const Params = Schema.Struct({
@@ -98,6 +101,64 @@ export default function(pi: ExtensionAPI) {
     EdgeProject.use((project) => project.index(cwd)).pipe(
       Effect.tap((snapshot) => Effect.sync(() => { if (baselines.size === 0) currentSnapshot = snapshot; })),
     );
+
+  interface Ui {
+    hasUI: boolean;
+    ui: {
+      confirm(title: string, message: string): Promise<boolean>;
+      select(title: string, options: ReadonlyArray<string>): Promise<string | undefined>;
+      notify(message: string, type?: "info" | "warning" | "error"): void;
+    };
+  }
+
+  /**
+   * First-use onboarding. Returns the text to prepend to a check, or undefined
+   * when the original check should run. Opt-out is per project, on disk, so a
+   * refusal elsewhere never silences this project (and vice versa).
+   */
+  const onboardingCheck = async (cwd: string, ctx: Ui | undefined): Promise<string | undefined> => {
+    const exit = await runtime.runPromiseExit(configState(cwd));
+    if (!Exit.isSuccess(exit)) return undefined;
+    const state = exit.value;
+    if (state === "configured") return undefined;
+    if (state === "disabled") return unconfiguredMessage(state);
+    const blocked = unconfiguredMessage(state);
+    if (ctx?.hasUI && state === "missing") {
+      let choice: string | undefined = INIT_CHOICES[1];
+      try {
+        const yes = await ctx.ui.confirm("pi-edges: no boundary rules configured", INIT_PROMPT);
+        choice = yes
+          ? await ctx.ui.select("Generate initial rules?", [...INIT_CHOICES])
+          : INIT_CHOICES[1];
+      } catch {
+        choice = INIT_CHOICES[1]; // a dismissed dialog is a refusal, never consent
+      }
+      if (choice === INIT_CHOICES[0]) {
+        const written = await runtime.runPromiseExit(EdgeProject.use((project) => project.init(cwd)));
+        if (Exit.isSuccess(written)) {
+          await reindex(cwd).pipe(runtime.runPromiseExit);
+          return `${written.value}`;
+        }
+        return `pi-edges init failed: ${reason(written.cause)}`;
+      }
+      if (choice === INIT_CHOICES[2]) {
+        await runtime.runPromiseExit(disableProjectConfig(cwd));
+        return unconfiguredMessage("disabled");
+      }
+    }
+    warn(blocked ?? "");
+    return blocked;
+  };
+
+  /** Advisory output for declines: effects, no verdict, never "clean". */
+  const advisoryCheck = (cwd: string) =>
+    Effect.gen(function*() {
+      const project = yield* EdgeProject;
+      const snapshot = yield* forTool(cwd);
+      const { edges } = yield* project.link(snapshot);
+      const path = yield* Path.Path;
+      return formatAdvisoryEffects(edges, (file) => path.relative(cwd, file));
+    });
 
   pi.on("session_shutdown", () => {
     baselines.clear();
@@ -184,7 +245,7 @@ export default function(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("edges", {
-    description: "Inspect the side-effect map: overview, report, file <path>, check, refresh, baseline, help",
+    description: "Inspect the side-effect map: overview, report, file <path>, check, refresh, baseline, init, config skip, help",
     getArgumentCompletions: (prefix: string) => {
       const found = ACTIONS.filter(([name]) => name.startsWith(prefix));
       return found.length ? found.map(([name, description]) => ({ value: name, label: name, description })) : null;
@@ -192,11 +253,38 @@ export default function(pi: ExtensionAPI) {
     handler: async (args, ctx) => {
       attach(ctx);
       const command = parseEdgesCommand(args);
+      // Onboarding runs before the command so a confirmed init is visible to it.
+      const prefix = command._tag === "check" ? await onboardingCheck(ctx.cwd, ctx) : undefined;
+      if (prefix !== undefined && !prefix.startsWith("Wrote .pi/edges.json")) {
+        // Declined or disabled: never a verdict. Disabled gets the short marker;
+        // an unconfigured project still gets its recognized effects.
+        const text = prefix.startsWith("pi-edges boundaries are disabled")
+          ? prefix
+          : await runtime.runPromise(advisoryCheck(ctx.cwd).pipe(Effect.orElseSucceed(() => "")))
+              .then((advice) => `${prefix}\n${advice}`);
+        if (ctx.hasUI) ctx.ui.notify(text, "info");
+        else process.stdout.write(`${text}\n`);
+        return;
+      }
       const exit = await runtime.runPromiseExit(
         Effect.gen(function*() {
           if (command._tag === "usage") return command.message;
           const path = yield* Path.Path;
           const project = yield* EdgeProject;
+          if (command._tag === "init") {
+            if ((yield* configState(ctx.cwd)) !== "missing") {
+              return ".pi/edges.json already exists; not overwriting it. Delete it to re-infer, or edit it and run /edges check.";
+            }
+            return yield* project.init(ctx.cwd);
+          }
+          if (command._tag === "config") {
+            if (command.setting === "skip") {
+              yield* disableProjectConfig(ctx.cwd);
+              return unconfiguredMessage("disabled") ?? "pi-edges boundaries disabled.";
+            }
+            return "Usage: /edges config skip";
+          }
+          if (prefix !== undefined) return `${prefix}`;
           if (command._tag === "baseline") {
             const count = yield* project.acceptBaseline(ctx.cwd, yield* cached(ctx.cwd));
             return `Wrote ${count} known boundary findings to .pi/edges-baseline.json. Run /edges check to see only new findings.`;
@@ -275,6 +363,7 @@ export default function(pi: ExtensionAPI) {
       "Start with a cheap, targeted find_edges call on likely target files and immediate collaborators. Do not scan the repository to discover scope, pass directory-wide globs, or export_graph for routine planning; expand only when a named seam requires it.",
       "Use trace_effect for one suspected function-to-effect path and impact_analysis for one function whose callers affect the design decision. Do not use either as a bulk scanner.",
       "Use the result to decide which module owns the effect and what value/capability should cross the boundary. Keep core functions free of new effects by passing values in (now, ids, responses) rather than calling outward.",
+      "If check_boundaries reports that no rules are configured, offer /edges init (or `pi-edges init` outside pi) to infer starting rules from the project's own conventions; nothing is baselined automatically.",
       "After editing, call find_edges on changed files and check_boundaries when project policies exist. Review newly detected effects and unresolved calls; missing edges do not prove purity.",
       "Use export_graph only when the user asks for a Mermaid diagram; it is not part of implementation.",
     ],
@@ -386,11 +475,20 @@ export default function(pi: ExtensionAPI) {
   pi.registerTool({
     name: "check_boundaries",
     label: "Check boundaries",
-    description: "Post-edit enforcement. Run after edits: evaluate the project's configured architectural boundary rules and report functions whose detected effects violate those rules, plus the file to re-run find_edges on to pick the owning module.",
+    description: "Post-edit enforcement. When no .pi/edges.json exists, offers to infer initial rules (/edges init) instead of a meaningless 0-rule pass. Run after edits: evaluate the project's configured architectural boundary rules and report functions whose detected effects violate those rules, plus the file to re-run find_edges on to pick the owning module.",
     parameters: Schema.toJsonSchemaDocument(BoundaryParams).schema,
-    execute(_id, params, signal, _onUpdate, ctx) {
+    async execute(_id, params, signal, _onUpdate, ctx) {
+      attach(ctx);
+      const prefix = await onboardingCheck(ctx.cwd, ctx);
       const program = Effect.gen(function*() {
         yield* Schema.decodeUnknownEffect(BoundaryParams)(params);
+        if (prefix !== undefined && !prefix.startsWith("Wrote .pi/edges.json")) {
+          if (prefix.startsWith("pi-edges boundaries are disabled")) {
+            return { content: [{ type: "text" as const, text: prefix }], details: {} };
+          }
+          const advice = yield* advisoryCheck(ctx.cwd);
+          return { content: [{ type: "text" as const, text: `${prefix}\n${advice}` }], details: {} };
+        }
         const project = yield* EdgeProject;
         const comparison = yield* project.check(ctx.cwd, yield* forTool(ctx.cwd));
         const formatted = formatBoundaryViolations(
@@ -413,7 +511,7 @@ export default function(pi: ExtensionAPI) {
             ]
           : ["", "No active boundary violations — pure core modules look clean."];
         return {
-          content: [{ type: "text" as const, text: [formatted, ...footer].join("\n") }],
+          content: [{ type: "text" as const, text: [prefix, formatted, ...footer].filter(Boolean).join("\n") }],
           details: {
             rulesChecked: comparison.rulesChecked,
             newViolations: comparison.newViolations,
@@ -422,7 +520,6 @@ export default function(pi: ExtensionAPI) {
           },
         };
       });
-      attach(ctx);
       return tool("check_boundaries", program, signal);
     },
   });
