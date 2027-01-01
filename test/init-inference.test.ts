@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { detectPrimitives, inferConfig, inferEffects, renderInitSummary } from "../src/init.js";
 
-test("init registers every distinct I/O category in a wrapper file", () => {
+test("init leaves project-local effect discovery to the call graph", () => {
   const config = inferConfig({
     "src/platform/runtime.effects.ts": `
       import { execSync } from "node:child_process";
@@ -12,11 +12,7 @@ test("init registers every distinct I/O category in a wrapper file", () => {
       };
     `,
   });
-  expect(config.effects).toEqual([
-    { module: "src/platform/runtime.effects.ts", category: "fs" },
-    { module: "src/platform/runtime.effects.ts", category: "network" },
-    { module: "src/platform/runtime.effects.ts", category: "process" },
-  ]);
+  expect(config.effects).toEqual([]);
 });
 
 test("init excludes test sources from inferred effect registry", () => {
@@ -65,16 +61,12 @@ test("existing inferred filename conventions are unchanged", () => {
   expect(config.boundaries.map((r) => r.name)).toEqual([
     "utilities-pure", "interfaces-type-only", "stores-own-state-not-io", "config-parse-only",
   ]);
-  expect(config.effects.map((e) => `${e.module}=${e.category}`)).toEqual([
-    "src/http/journey.effects.ts=network",
-    "src/lib/client.ts=network",
-    "src/state/session.store.ts=storage",
-  ]);
+  expect(config.effects).toEqual([]);
 });
 
-test("summary names inferred conventions and effect categories", () => {
+test("summary names inferred conventions and explains call-graph effect discovery", () => {
   const summary = renderInitSummary(inferConfig({
     "src/runtime.effects.ts": "export const run = () => fetch('/x')",
   }));
-  expect(summary).toContain("src/runtime.effects.ts -> network");
+  expect(summary).toContain("no file-path registry entries were generated");
 });
