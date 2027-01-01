@@ -2,14 +2,12 @@ import ts from "typescript";
 import { Schema } from "effect";
 import type { EffectCategory } from "../effects/edge.js";
 
-export const BindingNameSchema = Schema.String.pipe(
-  Schema.brand("BindingName"),
-);
+const NonEmptyIdentity = Schema.String.pipe(Schema.filter((value) => value.length > 0, { message: () => "Expected a non-empty identity" }));
+
+export const BindingNameSchema = NonEmptyIdentity.pipe(Schema.brand("BindingName"));
 export type BindingName = typeof BindingNameSchema.Type;
 
-export const ModuleSpecifierSchema = Schema.String.pipe(
-  Schema.brand("ModuleSpecifier"),
-);
+export const ModuleSpecifierSchema = NonEmptyIdentity.pipe(Schema.brand("ModuleSpecifier"));
 export type ModuleSpecifier = typeof ModuleSpecifierSchema.Type;
 
 const decodeBindingName = Schema.decodeUnknownSync(BindingNameSchema);
