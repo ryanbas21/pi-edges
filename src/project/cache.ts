@@ -46,7 +46,9 @@ const decodeStoredFacts = (facts: StoredFacts): Facts => ({
         return {
           ...item,
           name: asBindingName(item.name),
-          imported: asBindingName(item.imported),
+          imported: item.imported._tag === "Named"
+            ? { ...item.imported, name: asBindingName(item.imported.name) }
+            : item.imported,
           specifier: asModuleSpecifier(item.specifier),
         };
       case "StarExport":
@@ -70,7 +72,9 @@ const encodeStoredFacts = (facts: Facts): StoredFacts => ({
         return {
           ...item,
           name: String(item.name),
-          imported: String(item.imported),
+          imported: item.imported._tag === "Named"
+            ? { ...item.imported, name: String(item.imported.name) }
+            : item.imported,
           specifier: String(item.specifier),
         };
       case "StarExport":
