@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { detectPrimitives, inferConfig, inferEffects, renderInitSummary } from "../src/init.js";
+import { detectPrimitives, inferConfig, inferEffects, renderInitSummary } from "../src/analysis/init.js";
 
 test("init registers every distinct I/O category in a wrapper file", () => {
   const config = inferConfig({

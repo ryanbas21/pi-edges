@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { Effect, FileSystem, Layer } from "effect";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { inferConfig, renderInitSummary, writeInferredConfig } from "../src/init.js";
-import { EdgeProject } from "../src/project/service.js";\nimport { readProjectConfig } from "../src/project/config.js";
+import { inferConfig, renderInitSummary, writeInferredConfig } from "../src/analysis/init.js";
+import { EdgeProject } from "../src/project/service.js";
+import { readProjectConfig } from "../src/project/config.js";
 
 // A project whose own naming conventions are visible in the file names.
 const SOURCES = {
