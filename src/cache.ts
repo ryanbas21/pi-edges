@@ -6,7 +6,7 @@ import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze, type Facts } from "./core.js";
 import { EffectCategory } from "./edge.js";
-import { readProjectConfig, type ProjectConfig } from "./config.js";
+import { readProjectConfig, type ConfigRead } from "./config.js";
 import { attempt, type AnalysisError } from "./errors.js";
 
 const Entry = Schema.fromJsonString(
@@ -21,10 +21,17 @@ const Entry = Schema.fromJsonString(
       pending: Schema.Array(
         Schema.Struct({ from: Schema.String, local: Schema.String, line: Schema.Number, construction: Schema.optionalKey(Schema.Boolean) }),
       ),
-      imports: Schema.Array(Schema.Struct({ local: Schema.String, name: Schema.String, specifier: Schema.String })),
-      exports: Schema.Array(
-        Schema.Struct({ name: Schema.String, fn: Schema.String, specifier: Schema.optionalKey(Schema.String) }),
-      ),
+      imports: Schema.Array(Schema.Struct({
+        _tag: Schema.Literal("NamedImport"),
+        local: Schema.String,
+        imported: Schema.String,
+        specifier: Schema.String,
+      })),
+      exports: Schema.Array(Schema.Union([
+        Schema.Struct({ _tag: Schema.Literal("LocalExport"), name: Schema.String, fn: Schema.String }),
+        Schema.Struct({ _tag: Schema.Literal("ReExport"), name: Schema.String, imported: Schema.String, specifier: Schema.String }),
+        Schema.Struct({ _tag: Schema.Literal("StarExport"), specifier: Schema.String }),
+      ])),
     }),
   }),
 );
@@ -64,7 +71,7 @@ export interface Cache {
 /** Per-index cache view. Only the effect registry keys facts, so editing
  * boundary rules, suppressions, or `enabled` never triggers re-analysis. */
 export interface CacheIndex {
-  readonly config: ProjectConfig;
+  readonly config: ConfigRead;
   readonly factsIn: (file: string) => Effect.Effect<Facts, CacheE, CacheR>;
   readonly prune: (survivors: ReadonlyArray<string>) => Effect.Effect<void, never, CacheR>;
 }
