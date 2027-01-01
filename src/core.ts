@@ -181,7 +181,7 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
     // A destructured `const { execSync } = require("child_process")`.
     const bound = ts.isIdentifier(node.expression) ? boundValue(root, node, source) : undefined;
     if (bound) return match(callee, bound);
-    const importedCategory = imported.get(root);
+    const importedCategory = imported.get(asBindingName(root));
     if (importedCategory ? isShadowed(root, node) : !RULES.has(`call:${callee}`) || isShadowed(root, node)) return undefined;
     const callCategory = RULES.get(`call:${callee}`);
     if (callCategory) return match(callee, callCategory);
