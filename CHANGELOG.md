@@ -1,5 +1,25 @@
 # pi-edges
 
+## 0.5.2
+
+### Patch Changes
+
+- [#74](https://github.com/ryanbas21/pi-edges/pull/74) [`9daf992`](https://github.com/ryanbas21/pi-edges/commit/9daf9929ff92c9e64779069bfbcb41fbc883d6c2) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Decode lexical binding facts into explicit semantic outcomes and brand module specifiers at the TypeScript syntax boundary.
+
+- [#75](https://github.com/ryanbas21/pi-edges/pull/75) [`b42736f`](https://github.com/ryanbas21/pi-edges/commit/b42736f94618da9cf4cb59972e448e26917088bf) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Decode cache records into explicit hit, miss, and corrupt outcomes without unchecked type assertions.
+
+- [#77](https://github.com/ryanbas21/pi-edges/pull/77) [`2a1c85d`](https://github.com/ryanbas21/pi-edges/commit/2a1c85d213ebc5d4b45db5531fd6c05d6017dbe2) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Organize implementation modules by named concepts while preserving compatibility entry points.
+
+- [#71](https://github.com/ryanbas21/pi-edges/pull/71) [`379110d`](https://github.com/ryanbas21/pi-edges/commit/379110d1ee1fad2fb0a3c6a783ff2eb754cceecb) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Decode project configuration into explicit valid, missing, and invalid states; model imports and exports as tagged syntax facts; expose resolved, missing, ambiguous, and cyclic import outcomes; and carry enriched function and file identities through analysis.
+
+- [#68](https://github.com/ryanbas21/pi-edges/pull/68) [`f6cca94`](https://github.com/ryanbas21/pi-edges/commit/f6cca94dda259366d67b77bbeb3da74f93fdc144) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Refactor design guidance around an immutable enriched effect model and preserve multiple injection opportunities.
+
+- [#67](https://github.com/ryanbas21/pi-edges/pull/67) [`d89b315`](https://github.com/ryanbas21/pi-edges/commit/d89b315821c445b2ec6aa1f8444096efc2046d43) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Infer every distinct I/O category in wrapper files from TypeScript syntax, and ignore comment/string-only matches. Detection facts retain primitive and source location for future analysis stages.
+
+- [#73](https://github.com/ryanbas21/pi-edges/pull/73) [`14554c9`](https://github.com/ryanbas21/pi-edges/commit/14554c9439c4da485e7e5ade064a2905cd09796f) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Centralize edge-variant formatting in the edge domain and keep finding construction as a simple projection.
+
+- [#69](https://github.com/ryanbas21/pi-edges/pull/69) [`5056504`](https://github.com/ryanbas21/pi-edges/commit/50565047e2de170960f314d2508934448261fdbe) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Tighten command and diagram types by parsing supported settings and reusing existing effect-domain unions.
+
 ## 0.5.1
 
 ### Patch Changes
