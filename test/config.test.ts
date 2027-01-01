@@ -32,16 +32,16 @@ test("skipping configuration is persisted per project and reset by deleting the 
   }));
 });
 
-test("invalid JSON and invalid rule shapes remain an explicit invalid state", async () => {
+test("invalid JSON and invalid rule shapes fail schema decoding instead of becoming defaults", async () => {
   await scoped(Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.makeDirectory(`${cwd}/.pi`);
     const file = `${cwd}/.pi/edges.json`;
     yield* fs.writeFileString(file, "{");
-    expect(yield* configState(cwd)).toBe("invalid");
-    expect((yield* readProjectConfig(cwd))._tag).toBe("Invalid");
+    expect((yield* Effect.exit(configState(cwd)))._tag).toBe("Failure");
+    expect((yield* Effect.exit(readProjectConfig(cwd)))._tag).toBe("Failure");
     yield* fs.writeFileString(file, JSON.stringify({ boundaries: [{ name: "x", include: [42], forbid: [] }] }));
-    expect(yield* configState(cwd)).toBe("invalid");
+    expect((yield* Effect.exit(configState(cwd)))._tag).toBe("Failure");
   }));
 });
