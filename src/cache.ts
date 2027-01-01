@@ -89,8 +89,8 @@ export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
       const config = yield* readProjectConfig(cwd);
       const version = yield* analyzerVersion;
       // Only effects change a file's facts; rule tuning must not re-analyze.
-      const registryHash = yield* sha256(JSON.stringify(config.effects));
-      const registry = config.effects;
+      const registry = config._tag === "Valid" ? config.config.effects : [];
+      const registryHash = yield* sha256(JSON.stringify(registry));
       const directory = path.join(cwd, ".pi", "cache", "edges");
 
       const onDisk = <A, E>(use: (store: KeyValueStore.KeyValueStore) => Effect.Effect<A, E>) =>
