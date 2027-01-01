@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 // Parse, don't validate: what the analyzer learns stays in the type. Nothing here
 // is ever recovered by taking a display string apart again.
 export const EffectCategory = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console"] as const;
@@ -9,14 +10,20 @@ export type Confidence = (typeof Confidence)[number];
 
 /** Semantic identities are constructed once at analysis boundaries. */
 export type Brand<Value, Name extends string> = Value & { readonly __brand: Name };
-export type FilePath = Brand<string, "FilePath">;
-export type FunctionName = Brand<string, "FunctionName">;
-export type FunctionDesignId = Brand<string, "FunctionDesignId">;
+export const FilePathSchema = Schema.String.pipe(Schema.filter((value) => value.length > 0), Schema.brand("FilePath"));
+export type FilePath = typeof FilePathSchema.Type;
+export const FunctionNameSchema = Schema.String.pipe(Schema.filter((value) => value.length > 0), Schema.brand("FunctionName"));
+export type FunctionName = typeof FunctionNameSchema.Type;
+export const FunctionDesignIdSchema = Schema.String.pipe(Schema.filter((value) => value.length > 0), Schema.brand("FunctionDesignId"));
+export type FunctionDesignId = typeof FunctionDesignIdSchema.Type;
+const decodeFilePath = Schema.decodeUnknownSync(FilePathSchema);
+const decodeFunctionName = Schema.decodeUnknownSync(FunctionNameSchema);
+const decodeFunctionDesignId = Schema.decodeUnknownSync(FunctionDesignIdSchema);
 export const asFunctionDesignId = (file: FilePath, fn: FunctionName): FunctionDesignId =>
-  (file + "#" + fn) as FunctionDesignId;
+  decodeFunctionDesignId(file + "#" + fn);
 export type FunctionId = Readonly<{ file: FilePath; fn: FunctionName }>;
-export const asFilePath = (value: string): FilePath => value as FilePath;
-export const asFunctionName = (value: string): FunctionName => value as FunctionName;
+export const asFilePath = (value: string): FilePath => decodeFilePath(value);
+export const asFunctionName = (value: string): FunctionName => decodeFunctionName(value);
 export const functionId = (file: string, fn: string): FunctionId => ({
   file: asFilePath(file),
   fn: asFunctionName(fn),
