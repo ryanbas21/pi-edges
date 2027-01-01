@@ -11,6 +11,9 @@ export type Confidence = (typeof Confidence)[number];
 export type Brand<Value, Name extends string> = Value & { readonly __brand: Name };
 export type FilePath = Brand<string, "FilePath">;
 export type FunctionName = Brand<string, "FunctionName">;
+export type FunctionDesignId = Brand<string, "FunctionDesignId">;
+export const asFunctionDesignId = (file: FilePath, fn: FunctionName): FunctionDesignId =>
+  (file + "#" + fn) as FunctionDesignId;
 export type FunctionId = Readonly<{ file: FilePath; fn: FunctionName }>;
 export const asFilePath = (value: string): FilePath => value as FilePath;
 export const asFunctionName = (value: string): FunctionName => value as FunctionName;
