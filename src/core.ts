@@ -351,7 +351,6 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return [];
     const callee = node.expression;
     const known =
-      parameterShadows(callee, rootName(callee) ?? "") ||
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
       matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
       resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
