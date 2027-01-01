@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import ts from "typescript";
-import { namedExports, namedImports } from "../src/modules.js";
-import type { BindingName, ModuleSpecifier } from "../src/bindings.js";
+import { namedExports, namedImports } from "../src/modules/modules.js";
+import type { BindingName, ModuleSpecifier } from "../src/bindings/bindings.js";
 
 const parse = (source: string) => ts.createSourceFile("fixture.ts", source, ts.ScriptTarget.Latest, true);
 

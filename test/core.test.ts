@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { analyze, edgesOf, findEdges, newEdges } from "../src/core.js";
-import { toFinding } from "../src/edge.js";
+import { analyze, edgesOf, findEdges, newEdges } from "../src/analysis/core.js";
+import { toFinding } from "../src/effects/edge.js";
 
 const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${toFinding(e, "a.ts").primitive}`);
 

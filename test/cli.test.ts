@@ -61,6 +61,14 @@ test("init writes a reviewable config without a baseline, and check then uses it
   }
 });
 
+test("built CLI reports the package version", () => {
+  const executable = fileURLToPath(new URL("../dist/src/cli-main.js", import.meta.url));
+  const result = spawnSync(process.execPath, [executable, "--version"], { encoding: "utf8" });
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain(manifest.version);
+  expect(result.stdout).not.toContain("0.0.0");
+});
+
 test("is discoverable as a Pi package", () => {
   expect(manifest.keywords).toContain("pi-package");
 });

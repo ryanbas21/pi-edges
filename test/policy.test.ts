@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "../src/policy.js";
-import { glob } from "../src/glob.js";
+import { applySuppressions, checkBoundaries, formatBoundaryViolations } from "../src/presentation/policy.js";
+import { glob } from "../src/project/glob.js";
 
 test("matches project-relative glob rules and reports structured violations", () => {
   const graph = new Map([

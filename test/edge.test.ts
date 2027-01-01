@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { functionId, primitiveOf, unresolved, type Direct, type ViaCall } from "../src/edge.js";
+import { functionId, primitiveOf, unresolved, type Direct, type ViaCall } from "../src/effects/edge.js";
 
 test("projects direct effects without exposing edge variants to consumers", () => {
   const edge: Direct = {

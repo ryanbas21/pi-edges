@@ -1,8 +1,8 @@
 import { posix } from "node:path";
 import { expect, test } from "vitest";
-import { analyze } from "../src/core.js";
-import { link } from "../src/link.js";
-import { toFinding } from "../src/edge.js";
+import { analyze } from "../src/analysis/core.js";
+import { link } from "../src/analysis/link.js";
+import { toFinding } from "../src/effects/edge.js";
 
 const run = (files: Record<string, string>) => {
   const project = new Map(Object.entries(files).map(([p, s]) => [p, analyze(p, s)]));

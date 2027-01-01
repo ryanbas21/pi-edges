@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { Effect, FileSystem, Layer } from "effect";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { inferConfig, renderInitSummary, writeInferredConfig } from "../src/init.js";
-import { EdgeProject } from "../src/service.js";
+import { EdgeProject } from "../src/project/service.js";\nimport { readProjectConfig } from "../src/project/config.js";
 
 // A project whose own naming conventions are visible in the file names.
 const SOURCES = {
@@ -59,6 +59,36 @@ test("project.init scans the real project and a later check uses the inferred ru
     const result = yield* project.check(cwd, yield* project.index(cwd));
     expect(result.rulesChecked).toBe(4);
     expect(result.newViolations.some((v) => v.rule === "utilities-pure" && v.primitive.includes("document"))).toBe(true);
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))))));
+});
+
+test("init registry entries resolve project paths and preserve every inferred category", async () => {
+  const program = Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    yield* fs.makeDirectory(`${cwd}/src`, { recursive: true });
+    yield* fs.writeFileString(`${cwd}/src/storage.ts`, `
+      export const write = () => {
+        readFile("data.json");
+        fetch("/health");
+      };
+    `);
+    yield* fs.writeFileString(`${cwd}/src/app.ts`, `
+      import { write } from "./storage.js";
+      export const main = () => write();
+    `);
+
+    const project = yield* EdgeProject;
+    yield* project.init(cwd);
+    const config = yield* readProjectConfig(cwd);
+    expect(config?.effects.map((rule) => rule.category)).toEqual(["fs", "network"]);
+
+    const snapshot = yield* project.index(cwd);
+    const linked = yield* project.link(snapshot, cwd);
+    const findings = linked.edges.get(`${cwd}/src/app.ts`) ?? [];
+    expect(findings.map((edge) => edge.category)).toContain("fs");
+    expect(findings.map((edge) => edge.category)).toContain("network");
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(EdgeProject.layer.pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest))))));
 });

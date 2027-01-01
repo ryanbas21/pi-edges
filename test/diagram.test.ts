@@ -1,8 +1,8 @@
 import path from "node:path";
 import { expect, test } from "vitest";
-import { analyze } from "../src/core.js";
-import { linkDetailed } from "../src/link.js";
-import { toMermaid } from "../src/diagram.js";
+import { analyze } from "../src/analysis/core.js";
+import { linkDetailed } from "../src/analysis/link.js";
+import { toMermaid } from "../src/presentation/diagram.js";
 
 test("exports cross-file calls and terminal effect nodes as Mermaid", () => {
   const root = "/project";

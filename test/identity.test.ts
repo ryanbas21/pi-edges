@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { functionId, type FilePath, type FunctionId, type FunctionName } from "../src/edge.js";
+import { functionId, type FilePath, type FunctionId, type FunctionName } from "../src/effects/edge.js";
 
 test("function identities preserve semantic fields without encoding structure in strings", () => {
   const identity = functionId("/project/a#b.ts", "load#remote");

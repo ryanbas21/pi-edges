@@ -1,12 +1,12 @@
 import { posix } from "node:path";
 import { expect, test } from "vitest";
-import { parseEdgesCommand } from "../src/command.js";
-import { analyze } from "../src/core.js";
-import { toFinding } from "../src/edge.js";
-import { impactAnalysis } from "../src/impact.js";
-import { linkDetailed } from "../src/link.js";
-import { parseMutation } from "../src/mutation.js";
-import { toMermaid } from "../src/diagram.js";
+import { parseEdgesCommand } from "../src/integration/command.js";
+import { analyze } from "../src/analysis/core.js";
+import { toFinding } from "../src/effects/edge.js";
+import { impactAnalysis } from "../src/analysis/impact.js";
+import { linkDetailed } from "../src/analysis/link.js";
+import { parseMutation } from "../src/integration/mutation.js";
+import { toMermaid } from "../src/presentation/diagram.js";
 
 const join = (from: string, specifier: string) => posix.join(posix.dirname(from), specifier);
 const project = (files: Record<string, string>) =>

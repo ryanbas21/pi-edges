@@ -1,9 +1,9 @@
 import path from "node:path";
 import { expect, test } from "vitest";
-import { analyze } from "../src/core.js";
-import { link } from "../src/link.js";
-import { traceEffects } from "../src/trace.js";
-import { functionId } from "../src/edge.js";
+import { analyze } from "../src/analysis/core.js";
+import { link } from "../src/analysis/link.js";
+import { traceEffects } from "../src/analysis/trace.js";
+import { functionId } from "../src/effects/edge.js";
 
 test("traces an imported call to its direct network effect", () => {
   const root = "/project";

@@ -12,6 +12,6 @@ The source tree is grouped by the concepts the code models:
 - `integration/` adapts the application to the CLI and Pi command surface.
 - `index.ts` remains the Pi extension composition root; `cli-main.ts` remains the executable entry point.
 
-The one-file modules at the `src/` root are compatibility re-exports. They preserve existing internal and test import paths. New implementation dependencies should import the named concept directory directly.
+The source modules live in their concept directories; there are no root-level compatibility re-exports. Import implementations from their owning concept directories.
 
 Dependency direction is inward: integration and presentation consume analysis/project APIs; analysis composes bindings, effects, modules, and graph facts; concept modules do not depend on project I/O or presentation.

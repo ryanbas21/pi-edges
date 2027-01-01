@@ -2,7 +2,7 @@
 // Inferred rules are candidates for review, never a baseline and never a verdict.
 import { Effect, FileSystem, Path } from "effect";
 import ts from "typescript";
-import type { EffectCategory } from "../edge.js";
+import type { EffectCategory } from "../effects/edge.js";
 
 export interface InferredEffect {
   readonly module: string;
@@ -62,6 +62,9 @@ const CONVENTIONS = [
 ] as const;
 
 const stripped = (file: string) => file.replace(/\.[cm]?[jt]sx?$/, "");
+const isTestFile = (file: string): boolean =>
+  /(?:^|\/)(?:__tests__|tests?)(?:\/|$)/i.test(file) ||
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(file);
 
 /**
  * Parse source syntax into enriched I/O facts. Comments and string contents
@@ -117,7 +120,7 @@ export const detectPrimitives = (file: string, source: string): ReadonlyArray<De
 // A detected wrapper is registered by its own path so every importer of it is
 // recognized as effectful without hand-writing the registry.
 export const inferEffects = (sources: Readonly<Record<string, string>>): ReadonlyArray<InferredEffect> =>
-  Object.entries(sources).flatMap(([file, source]): InferredEffect[] => {
+  Object.entries(sources).filter(([file]) => !isTestFile(file)).flatMap(([file, source]): InferredEffect[] => {
     const detected = detectPrimitives(file, source);
     const categories = new Set(detected.map((fact) => fact.category));
     // Filename documents intent only when no concrete primitive was found.
@@ -147,7 +150,7 @@ export const inferEffects = (sources: Readonly<Record<string, string>>): Readonl
  * @since 0.5.0
  */
 export const inferConfig = (sources: Readonly<Record<string, string>>): InferredConfig => {
-  const names = Object.keys(sources);
+  const names = Object.keys(sources).filter((file) => !isTestFile(file));
   const boundaries = CONVENTIONS.flatMap((convention) =>
     names.some((file) => stripped(file).endsWith(`.${convention.suffix}`))
       ? [{

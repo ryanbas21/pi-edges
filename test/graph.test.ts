@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { functionId } from "../src/edge.js";
-import { taint } from "../src/graph.js";
+import { functionId } from "../src/effects/edge.js";
+import { taint } from "../src/graph/graph.js";
 
 const id = (fn: string) => functionId("/app.ts", fn);
 

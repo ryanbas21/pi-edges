@@ -1,8 +1,8 @@
 import path from "node:path";
 import { expect, test } from "vitest";
-import { analyze } from "../src/core.js";
-import { impactAnalysis } from "../src/impact.js";
-import { linkDetailed } from "../src/link.js";
+import { analyze } from "../src/analysis/core.js";
+import { impactAnalysis } from "../src/analysis/impact.js";
+import { linkDetailed } from "../src/analysis/link.js";
 
 test("finds direct and transitive callers across imported modules", () => {
   const root = "/project";
