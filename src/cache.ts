@@ -4,7 +4,7 @@ import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
 import { analyze } from "./core.js";
-import { Category, EffectCategory } from "./edge.js";
+import { EffectCategory } from "./edge.js";
 import { readProjectConfig } from "./config.js";
 import { attempt } from "./errors.js";
 
