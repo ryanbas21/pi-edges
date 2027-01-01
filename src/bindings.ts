@@ -1,75 +1,157 @@
-// Pure: what a local name holds, when it was bound from something effectful.
 import ts from "typescript";
 import type { EffectCategory } from "./edge.js";
 
-/** What an expression produces, if it is a known kind of value: by default an effect category. */
+export type BindingName = string & { readonly __brand: "BindingName" };
+export type ModuleSpecifier = string & { readonly __brand: "ModuleSpecifier" };
+const bindingName = (value: string): BindingName => value as BindingName;
+const moduleSpecifier = (value: string): ModuleSpecifier => value as ModuleSpecifier;
+
 export type Source<A = EffectCategory> = (expression: ts.Expression) => A | undefined;
 
-/** Strip the wrappers that do not change which value an expression produces. */
-const unwrap = (expression: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(expression) || ts.isAwaitExpression(expression) ||
+export type BindingDeclarationKind =
+  | "parameter" | "catch-parameter" | "uninitialized-variable" | "import"
+  | "function" | "class" | "enum" | "loop-binding";
+
+export type BindingResolution =
+  | { readonly _tag: "Initializer"; readonly name: BindingName; readonly declaration: ts.VariableDeclaration; readonly expression: ts.Expression }
+  | { readonly _tag: "Declared"; readonly name: BindingName; readonly kind: BindingDeclarationKind; readonly declaration: ts.Node }
+  | { readonly _tag: "Unbound"; readonly name: BindingName };
+
+const unwrap = (expression: ts.Expression): ts.Expression => {
+  if (
+    ts.isParenthesizedExpression(expression) || ts.isAwaitExpression(expression) ||
     ts.isAsExpression(expression) || ts.isNonNullExpression(expression)
-    ? unwrap(expression.expression)
-    : expression;
-
-/** Whether a lexical declaration hides Node's require binding at this call site. */
-const shadowsRequire = (from: ts.Node): boolean => {
-  for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope) && scope.parameters.some((parameter) => names(parameter.name).includes("require")))
-      return true;
-    if (!ts.isBlock(scope) && !ts.isSourceFile(scope) && !ts.isModuleBlock(scope)) continue;
-    for (const statement of scope.statements) {
-      if (ts.isVariableStatement(statement) &&
-        statement.declarationList.declarations.some((declaration) => names(declaration.name).includes("require")))
-        return true;
-      if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name?.text === "require")
-        return true;
-      if (ts.isImportDeclaration(statement)) {
-        const clause = statement.importClause;
-        const bindings = clause?.namedBindings;
-        if (clause?.name?.text === "require" ||
-          (bindings && ts.isNamespaceImport(bindings) && bindings.name.text === "require") ||
-          (bindings && ts.isNamedImports(bindings) && bindings.elements.some((element) => element.name.text === "require")))
-          return true;
-      }
-    }
-  }
-  return false;
+  ) return unwrap(expression.expression);
+  return expression;
 };
 
-/** The module named by `require("x")` or `import("x")`. */
-export const loadedModule = (expression: ts.Expression): string | undefined => {
-  const call = unwrap(expression);
-  if (!ts.isCallExpression(call)) return undefined;
-  const loads = call.expression.kind === ts.SyntaxKind.ImportKeyword ||
-    (ts.isIdentifier(call.expression) && call.expression.text === "require" && !shadowsRequire(call));
-  const [specifier] = call.arguments;
-  return loads && specifier && ts.isStringLiteralLike(specifier) ? specifier.text : undefined;
-};
-
-const names = (binding: ts.BindingName): string[] =>
+const names = (binding: ts.BindingName): ReadonlyArray<BindingName> =>
   ts.isIdentifier(binding)
-    ? [binding.text]
-    : binding.elements.flatMap((element) => ts.isBindingElement(element) ? names(element.name) : []);
+    ? [bindingName(binding.text)]
+    : binding.elements.flatMap((element) =>
+        ts.isBindingElement(element) ? names(element.name) : [],
+      );
 
-// The nearest declaration of `name`: a variable, or "other" for anything that hides one.
-const declarationOf = (name: string, from: ts.Node): ts.VariableDeclaration | "other" | undefined => {
-  for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope) && scope.parameters.some((p) => names(p.name).includes(name))) return "other";
-    if (!ts.isBlock(scope) && !ts.isSourceFile(scope) && !ts.isModuleBlock(scope)) continue;
-    for (const statement of scope.statements) {
-      if (!ts.isVariableStatement(statement)) continue;
-      const found = statement.declarationList.declarations.find((d) => names(d.name).includes(name));
-      if (found) return found;
-    }
+const hasName = (binding: ts.BindingName, name: BindingName): boolean => names(binding).includes(name);
+const declared = (name: BindingName, kind: BindingDeclarationKind, declaration: ts.Node): BindingResolution =>
+  ({ _tag: "Declared", name, kind, declaration });
+
+const importDeclares = (statement: ts.ImportDeclaration, name: BindingName): boolean => {
+  const clause = statement.importClause;
+  const bindings = clause?.namedBindings;
+  return clause?.name?.text === name ||
+    !!bindings && ts.isNamespaceImport(bindings) && bindings.name.text === name ||
+    !!bindings && ts.isNamedImports(bindings) && bindings.elements.some((element) => element.name.text === name);
+};
+
+const directDeclaration = (statement: ts.Statement, name: BindingName): BindingResolution | undefined => {
+  if (ts.isVariableStatement(statement)) {
+    const declaration = statement.declarationList.declarations.find((item) => hasName(item.name, name));
+    if (!declaration) return undefined;
+    return declaration.initializer
+      ? { _tag: "Initializer", name, declaration, expression: declaration.initializer }
+      : declared(name, "uninitialized-variable", declaration);
   }
+  if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return declared(name, "function", statement);
+  if (ts.isClassDeclaration(statement) && statement.name?.text === name) return declared(name, "class", statement);
+  if (ts.isEnumDeclaration(statement) && statement.name.text === name) return declared(name, "enum", statement);
+  if (ts.isImportDeclaration(statement) && importDeclares(statement, name)) return declared(name, "import", statement);
   return undefined;
 };
 
-/** What `name` holds at `from`, according to the expression it was initialized with. */
-export const boundValue = <A = EffectCategory>(name: string, from: ts.Node, source: Source<A>): A | undefined => {
-  const declaration = declarationOf(name, from);
-  return declaration && declaration !== "other" && declaration.initializer
-    ? source(declaration.initializer)
+// Find var declarations hoisted through nested blocks, but not functions.
+const hoistedVar = (scope: ts.Node, name: BindingName): ts.VariableDeclaration | undefined => {
+  let found: ts.VariableDeclaration | undefined;
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    if (node !== scope && (ts.isFunctionLike(node) || ts.isClassLike(node))) return;
+    if (ts.isVariableDeclaration(node) && ts.isVariableDeclarationList(node.parent) &&
+      (node.parent.flags & ts.NodeFlags.BlockScoped) === 0 && hasName(node.name, name)) {
+      found = node;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(scope);
+  return found;
+};
+
+const loopDeclaration = (
+  node: ts.ForStatement | ts.ForInStatement | ts.ForOfStatement,
+  name: BindingName,
+): ts.VariableDeclaration | undefined => {
+  const initializer = node.initializer;
+  return initializer && ts.isVariableDeclarationList(initializer)
+    ? initializer.declarations.find((declaration) => hasName(declaration.name, name))
     : undefined;
+};
+
+export const resolveBinding = (name: string, from: ts.Node): BindingResolution => {
+  const semanticName = bindingName(name);
+  for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
+    if (ts.isParameter(scope) && hasName(scope.name, semanticName))
+      return declared(semanticName, "parameter", scope);
+    if (ts.isCatchClause(scope) && scope.variableDeclaration && hasName(scope.variableDeclaration.name, semanticName))
+      return declared(semanticName, "catch-parameter", scope.variableDeclaration);
+    if ((ts.isFunctionExpression(scope) || ts.isClassExpression(scope)) && scope.name?.text === semanticName)
+      return declared(semanticName, ts.isFunctionExpression(scope) ? "function" : "class", scope);
+
+    // A parameter is a binding in the function scope, not an ancestor of body uses.
+    if (ts.isFunctionLike(scope)) {
+      const parameter = scope.parameters.find((item) => hasName(item.name, semanticName));
+      if (parameter) return declared(semanticName, "parameter", parameter);
+    }
+
+    if (ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) {
+      const declaration = loopDeclaration(scope, semanticName);
+      if (declaration) {
+        return declaration.initializer
+          ? { _tag: "Initializer", name: semanticName, declaration, expression: declaration.initializer }
+          : declared(semanticName, "loop-binding", declaration);
+      }
+    }
+
+    if (ts.isBlock(scope) || ts.isModuleBlock(scope) || ts.isSourceFile(scope) || ts.isCaseBlock(scope)) {
+      const statements = ts.isCaseBlock(scope)
+        ? scope.clauses.flatMap((clause) => clause.statements)
+        : scope.statements;
+      for (const statement of statements) {
+        const result = directDeclaration(statement, semanticName);
+        if (result) return result;
+      }
+    }
+
+    if (ts.isFunctionLike(scope) && "body" in scope && scope.body) {
+      const declaration = hoistedVar(scope.body, semanticName);
+      if (declaration) {
+        return declaration.initializer
+          ? { _tag: "Initializer", name: semanticName, declaration, expression: declaration.initializer }
+          : declared(semanticName, "uninitialized-variable", declaration);
+      }
+    }
+  }
+  return { _tag: "Unbound", name: semanticName };
+};
+
+const shadowsRequire = (from: ts.Node): boolean => resolveBinding("require", from)._tag !== "Unbound";
+
+export const loadedModule = (expression: ts.Expression): ModuleSpecifier | undefined => {
+  const call = unwrap(expression);
+  if (!ts.isCallExpression(call)) return undefined;
+  const dynamicImport = call.expression.kind === ts.SyntaxKind.ImportKeyword;
+  const commonJsRequire = ts.isIdentifier(call.expression) &&
+    call.expression.text === "require" && !shadowsRequire(call);
+  const [specifier] = call.arguments;
+  return (dynamicImport || commonJsRequire) && specifier && ts.isStringLiteralLike(specifier)
+    ? moduleSpecifier(specifier.text)
+    : undefined;
+};
+
+export const boundValue = <A = EffectCategory>(
+  name: string,
+  from: ts.Node,
+  source: Source<A>,
+): A | undefined => {
+  const binding = resolveBinding(name, from);
+  return binding._tag === "Initializer" ? source(binding.expression) : undefined;
 };
