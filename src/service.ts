@@ -51,8 +51,15 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       const path = yield* Path.Path;
       const config = yield* readProjectConfig(cwd);
       const { edges } = yield* link(snapshot);
-      const violations = checkBoundaries(edges, config.boundaries, (file) => path.relative(cwd, file));
-      return { rulesChecked: config.boundaries.length, ...applySuppressions(violations, config.suppressions) };
+      const document = config._tag === "Valid" ? config.config : undefined;
+      const boundaries = document?.boundaries ?? [];
+      const suppressions = document?.suppressions ?? [];
+      const violations = checkBoundaries(edges, boundaries, (file) => path.relative(cwd, file));
+      return {
+        config: config._tag,
+        rulesChecked: boundaries.length,
+        ...applySuppressions(violations, suppressions),
+      };
     });
 
     /** Evaluate boundary rules, splitting findings into new, known and suppressed. */
