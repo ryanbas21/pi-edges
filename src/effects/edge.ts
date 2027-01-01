@@ -34,14 +34,38 @@ export const functionId = (file: string, fn: string): FunctionId => ({
 /** A collision-free map key. It is never parsed back. */
 export const functionKey = ({ file, fn }: FunctionId) => JSON.stringify([file, fn]);
 
-interface Located { fn: string; line: number }
+/** A direct effect discovered in the current function. */
+export const DirectSchema = Schema.Struct({
+  _tag: Schema.Literal("Direct"),
+  fn: FunctionNameSchema,
+  primitive: NonEmptyIdentity,
+  category: Schema.Literals(EffectCategory),
+  confidence: Schema.Literal("high"),
+  line: Schema.Number,
+});
+export type Direct = typeof DirectSchema.Type;
 
-/** An effect primitive or configured import, used right here. */
-export interface Direct extends Located { _tag: "Direct"; primitive: string; category: EffectCategory; confidence: "high" }
 /** A call the analyzer could not follow. */
-export interface Unresolved extends Located { _tag: "Unresolved"; callee: string; category: "unknown"; confidence: "low" }
-/** Inherited from a function this one calls. */
-export interface ViaCall extends Located { _tag: "Call"; target: FunctionId; category: Category; confidence: "medium" | "low" }
+export const UnresolvedSchema = Schema.Struct({
+  _tag: Schema.Literal("Unresolved"),
+  fn: FunctionNameSchema,
+  callee: NonEmptyIdentity,
+  category: Schema.Literal("unknown"),
+  confidence: Schema.Literal("low"),
+  line: Schema.Number,
+});
+export type Unresolved = typeof UnresolvedSchema.Type;
+
+/** An effect inherited from a function this one calls. */
+export const ViaCallSchema = Schema.Struct({
+  _tag: Schema.Literal("Call"),
+  fn: FunctionNameSchema,
+  target: Schema.Struct({ file: FilePathSchema, fn: FunctionNameSchema }),
+  category: Schema.Literals(Category),
+  confidence: Schema.Literals(["medium", "low"] as const),
+  line: Schema.Number,
+});
+export type ViaCall = typeof ViaCallSchema.Type;
 
 export type Edge = Direct | Unresolved | ViaCall;
 
