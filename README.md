@@ -135,7 +135,7 @@ The analyzer recognizes effectful APIs and imports, then propagates those effect
 
 The `run` category includes syntactic recognition for Effect-TS execution boundaries such as `Effect.run*` (for example `runPromise`, `runSync` and `runFork`), `run*` on a `ManagedRuntime`, and `runMain`. This is a library-specific adapter; it is not what pi-edges means by *effect* generally.
 
-For Effect-TS programs, an Effect value describes work, so the execution boundary is where that description is run. Raw side effects in ordinary code are still effects independently of Effect-TS:
+For Effect-TS programs, an Effect value describes work, so the edge is where it is run. Raw side effects in plain code are edges too, because they execute without any run:
 
 ```ts
 const save = (id: string) => {
@@ -143,6 +143,8 @@ const save = (id: string) => {
   return Effect.log("saved") // Effect-TS description of work
 }
 ```
+
+Work inside a callback passed to `Effect`, `Stream`, `Sink`, `Channel` or `Layer` waits for a run, so it is not an edge. That includes `Console`, `Clock`, `Random`, `Effect.log*`, services, and raw calls such as `console.log` inside `Effect.gen`. A `run*` call nested there is still reported. Other Effect modules, such as `Array`, call back immediately and are analyzed as plain code.
 
 Recognition of Effect-TS execution boundaries is syntactic: a `ManagedRuntime` is only recognized when it is created with `ManagedRuntime.make` in the same file, so an imported runtime may remain `unknown`. This integration does not change the general-purpose TypeScript/JavaScript scope of the detector.
 

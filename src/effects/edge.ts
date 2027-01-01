@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 // Parse, don't validate: what the analyzer learns stays in the type. Nothing here
 // is ever recovered by taking a display string apart again.
-export const EffectCategory = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console"] as const;
+export const EffectCategory = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console", "run"] as const;
 export type EffectCategory = (typeof EffectCategory)[number];
 export const Category = [...EffectCategory, "unknown"] as const;
 export type Category = (typeof Category)[number];

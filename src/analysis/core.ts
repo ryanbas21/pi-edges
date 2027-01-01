@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { Schema } from "effect";
 import { asBindingName, asModuleSpecifier, BindingNameSchema, ModuleSpecifierSchema, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
-import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../effects/effect-library.js";
+import { effectModules, isDeferred, isDeferringCall, runImports, runMember, runtimeSource, type EffectModules } from "../effects/effect-library.js";
 import { taint } from "../graph/graph.js";
 import { functionId, type Category, DirectSchema, UnresolvedSchema, type Direct, EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
 import { ExportSchema, ImportSchema, type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
@@ -70,16 +70,16 @@ const moduleRule = (specifier: ModuleSpecifier, registry: ReadonlyArray<EffectRu
   };
 };
 
-// Values that carry effects: `require("fs")`, `await import("fs")` and Effect services.
-const effectSource = (registry: ReadonlyArray<EffectRule>, modules: EffectModules): Source => (expression) => {
+// Values that carry effects: `require("fs")` and `await import("fs")`.
+const effectSource = (registry: ReadonlyArray<EffectRule>): Source => (expression) => {
   const specifier = loadedModule(expression);
-  return specifier === undefined
-    ? serviceCategory(expression, modules)
-    : moduleRule(specifier, registry)?.category;
+  return specifier === undefined ? undefined : moduleRule(specifier, registry)?.category;
 };
 
 const importedEffects = (file: ts.SourceFile, registry: ReadonlyArray<EffectRule>): Imports => {
-  const names = new Map<BindingName, EffectCategory>();
+  const names = new Map<BindingName, EffectCategory>(
+    runImports(file).map((name) => [asBindingName(name), "run"] as const),
+  );
   for (const s of file.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
     const clause = s.importClause;
@@ -159,14 +159,31 @@ const propertyCategory = (full: string, importedCategory: EffectCategory | undef
 };
 
 const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source: Source, modules: EffectModules): Match | undefined => {
-  if (ts.isYieldExpression(node) && node.expression && ts.isPropertyAccessExpression(node.expression)) {
-    const acquired = serviceCategory(node, modules);
-    if (acquired) return match(node.expression.getText(file), acquired);
+  // An ambient effectful function handed to someone else: `urls.map(fetch)`.
+  if (ts.isIdentifier(node) && (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+    node.parent.arguments?.includes(node) && !isDeferringCall(node.parent, modules) && !isShadowed(node.text, node)) {
+    return match(node.text, RULES.get(`call:${node.text}`));
+  }
+  // `const { env } = process`
+  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && ts.isVariableDeclaration(node.parent.parent)) {
+    const from = node.parent.parent.initializer;
+    const key = node.propertyName ?? node.name;
+    if (!from || !ts.isIdentifier(from) || !ts.isIdentifier(key) || isShadowed(from.text, from)) return undefined;
+    const full = `${from.text}.${key.text}`;
+    return match(full, propertyCategory(full, undefined));
+  }
+  // `process["env"]`
+  if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression) &&
+    ts.isStringLiteralLike(node.argumentExpression) && !isShadowed(node.expression.text, node)) {
+    const full = `${node.expression.text}.${node.argumentExpression.text}`;
+    return match(full, propertyCategory(full, imported.get(asBindingName(node.expression.text))));
   }
   if (ts.isPropertyAccessExpression(node)) {
-    // Checked before the parent: `FileSystem.FileSystem.pipe(...)` still asks for the service.
-    const fromEffect = effectMember(node, modules);
-    if (fromEffect) return match(node.getText(file), fromEffect);
+    // Checked before the parent: `Effect.runPromise.bind(...)` still runs.
+    const runtime = runtimeSource(modules);
+    const runs = runMember(node, modules, (receiver) =>
+      runtime(receiver) ?? boundValue(rootName(receiver) ?? "", node, runtime) ?? false);
+    if (runs) return match(node.getText(file).replace(/\s+/g, ""), runs);
     if (ts.isPropertyAccessExpression(node.parent)) return undefined;
     const raw = node.getText(file);
     const full = raw.replace(/^(?:globalThis|window)\./, "");
@@ -213,9 +230,10 @@ const matchNode = (node: ts.Node, file: ts.SourceFile, imported: Imports, source
 const qualified = (scope: ReadonlyArray<string>) => scope.join(".") || "<module>";
 
 // Names a node may be calling: a call, `new`, or a function passed as an argument.
-const referenced = (node: ts.Node): ReadonlyArray<ts.Expression> =>
-  ts.isCallExpression(node) || ts.isNewExpression(node)
-    ? [node.expression, ...(node.arguments ?? []).filter(ts.isIdentifier)]
+// Arguments to Effect combinators wait for a run, so they are not calls.
+const referenced = (node: ts.Node, modules: EffectModules): ReadonlyArray<ts.Expression> =>
+  (ts.isCallExpression(node) || ts.isNewExpression(node)) && !isDeferred(node, modules)
+    ? [node.expression, ...(isDeferringCall(node, modules) ? [] : (node.arguments ?? []).filter(ts.isIdentifier))]
     : [];
 
 // If syntactic names collide, only a declaration that owns the candidate can
@@ -325,7 +343,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const imported = importedEffects(file, rules);
   const effect = effectImports(file);
   const modules = effectModules(file);
-  const sources = effectSource(rules, modules);
+  const sources = effectSource(rules);
   const visits = Array.from(walk(file, file));
   const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 
@@ -339,10 +357,11 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
 
   const direct = visits.flatMap(({ node, scope }): Direct[] => {
     const found = matchNode(node, file, imported, sources, modules);
-    return found ? [Schema.decodeUnknownSync(DirectSchema)({ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) })] : [];
+    // Deferred work is not an edge. A run nested inside it still is.
+    return found && (found.category === "run" || !isDeferred(node, modules)) ? [Schema.decodeUnknownSync(DirectSchema)({ _tag: "Direct", fn: qualified(scope), ...found, line: lineOf(node) })] : [];
   });
   const calls: Array<Facts["calls"][number]> = visits.flatMap(({ node, scope }) =>
-    referenced(node).flatMap((ref) => {
+    referenced(node, modules).flatMap((ref) => {
       const to = resolveLocal(ref, scope, functions, containers, file);
       return to ? [{ from: qualified(scope), to, line: lineOf(node) }] : [];
     }),
@@ -361,7 +380,7 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
   const isPendingImport = (scope: ReadonlyArray<string>) => (ref: ts.Expression) =>
     isImported(scope)(ref) || namespaceMember(ref);
   const pending = visits.flatMap(({ node, scope }) =>
-    referenced(node).filter(isPendingImport(scope)).map((ref) => ({
+    referenced(node, modules).filter(isPendingImport(scope)).map((ref) => ({
       from: qualified(scope),
       local: ts.isIdentifier(ref) ? ref.text : ref.expression.getText(file),
       line: lineOf(node),
@@ -372,12 +391,12 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
 
   // Calls we cannot account for. Recorded so "no edges" means something.
   const unknown = visits.flatMap(({ node, scope }): Unresolved[] => {
-    if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return [];
+    if ((!ts.isCallExpression(node) && !ts.isNewExpression(node)) || isDeferred(node, modules)) return [];
     const callee = node.expression;
     const known =
       ts.isFunctionExpression(callee) || ts.isArrowFunction(callee) || ts.isParenthesizedExpression(callee) ||
       matchNode(node, file, imported, sources, modules) || matchNode(callee, file, imported, sources, modules) || loadedModule(node) !== undefined && sources(node) !== undefined ||
-      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || namespaceMember(callee) || boundValue(rootName(callee) ?? "", node, (e) => isPathService(e, modules)) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
+      resolveLocal(callee, scope, functions, containers, file) || isImported(scope)(callee) || namespaceMember(callee) || isPure(callee, ts.isNewExpression(node)) || effect.has(rootName(callee) ?? "");
     if (known) return [];
     const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
     return [unresolved(qualified(scope), name, lineOf(node))];

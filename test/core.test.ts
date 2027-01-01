@@ -97,9 +97,9 @@ test("marks unresolved calls unknown and propagates it", () => {
   expect(names(src)).toEqual(["load:q()", "run:load()"]);
 });
 
-test("names Effect generators and trusts effect combinators", () => {
-  const src = 'import { Effect } from "effect"; const load = Effect.fn("load")(function* () { yield* Effect.sync(() => fetch("/x")); });';
-  expect(names(src)).toEqual(["load:fetch"]);
+test("names Effect generators, and deferred work is not an edge", () => {
+  const src = 'import { Effect } from "effect"; const load = Effect.fn("load")(function* () { yield* Effect.sync(() => fetch("/x")); Effect.runSync(program); });';
+  expect(names(src)).toEqual(["load:Effect.runSync"]);
 });
 
 test("does not classify block-scoped shadowed names outside their block", () => {
@@ -191,59 +191,57 @@ test("a parameter or unrelated module does not pick up a loaded module's effects
   expect(concrete("export const f = () => { const x = require('./pure.js'); x.run() }")).toEqual([]);
 });
 
-const inEffect = (body: string, imports = "Clock, Console, DateTime, Effect, FileSystem, Path, Random") =>
-  concrete(`import { ${imports} } from 'effect'; export const f = Effect.gen(function*() { ${body} })`);
+const effectful = (body: string) =>
+  concrete(`import { Array, Clock, Console, Effect, FileSystem, ManagedRuntime, Stream } from 'effect'; ${body}`);
 
 test.each([
-  ["Console", "yield* Console.log('x')", "Console.log", "console"],
-  ["Effect logging", "yield* Effect.logWarning('x')", "Effect.logWarning", "console"],
-  ["Clock", "yield* Clock.currentTimeMillis", "Clock.currentTimeMillis", "clock"],
-  ["DateTime", "yield* DateTime.now", "DateTime.now", "clock"],
-  ["Random", "yield* Random.next", "Random.next", "random"],
-  ["sleep", "yield* Effect.sleep('1 second')", "Effect.sleep", "timer"],
-  ["a FileSystem service call", "const fs = yield* FileSystem.FileSystem; yield* fs.writeFileString('a', 'b')", "fs.writeFileString", "fs"],
-  ["asking for a service", "yield* FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.exists('a')))", "FileSystem.FileSystem", "fs"],
-])("sees Effect's %s", (_, body, primitive, category) => {
-  expect(inEffect(body)).toContainEqual([primitive, category]);
+  ["Effect.runPromise", "export const f = () => Effect.runPromise(program)", "Effect.runPromise"],
+  ["Effect.runFork in a pipe", "export const f = () => program.pipe(Effect.runFork)", "Effect.runFork"],
+  ["a ManagedRuntime", "const runtime = ManagedRuntime.make(layer); export const f = () => runtime.runPromiseExit(program)", "runtime.runPromiseExit"],
+])("reports %s as a run edge", (_, body, primitive) => {
+  expect(effectful(body)).toContainEqual([primitive, "run"]);
 });
 
-test("follows renamed and namespace imports of Effect modules", () => {
-  expect(concrete("import { Console as Out } from 'effect'; export const f = () => Out.log('x')")).toEqual([["Out.log", "console"]]);
-  expect(concrete("import * as FS from 'effect/FileSystem'; import { Effect } from 'effect'; export const f = Effect.gen(function*() { yield* FS.FileSystem })"))
-    .toEqual([["FS.FileSystem", "fs"]]);
+test("recognizes namespace imports, named run imports and runMain", () => {
+  expect(concrete("import * as E from 'effect/Effect'; export const f = () => E.runSync(p)")).toEqual([["E.runSync", "run"]]);
+  expect(concrete("import { runPromise } from 'effect/Effect'; export const f = () => runPromise(p)")).toEqual([["runPromise", "run"]]);
+  expect(concrete("import { NodeRuntime } from '@effect/platform-node'; NodeRuntime.runMain(p)")).toEqual([["NodeRuntime.runMain", "run"]]);
 });
 
-test("recognizes Effect namespace imports from the root package", () => {
-  expect(concrete("import * as E from 'effect'; export const f = () => E.sleep('1 second')"))
-    .toEqual([["E.sleep", "timer"]]);
+test.each([
+  ["Effect's own services", "export const f = Effect.gen(function*() { yield* Console.log('x'); yield* Clock.currentTimeMillis; const fs = yield* FileSystem.FileSystem; yield* fs.exists('a') })"],
+  ["raw calls in a generator", "export const f = Effect.gen(function*() { console.log('x') })"],
+  ["object callbacks", "export const f = () => Effect.tryPromise({ try: () => fetch('/x'), catch: (e) => e })"],
+  ["stream callbacks", "export const f = () => Stream.map(s, () => Date.now())"],
+  ["a function passed to a combinator", "const log = () => console.log('x'); export const f = () => Effect.sync(log)"],
+  ["forking inside a program", "export const f = Effect.gen(function*() { yield* Effect.forkChild(p) })"],
+])("does not report deferred work: %s", (_, body) => {
+  const found = findEdges("a.ts", `import { Clock, Console, Effect, FileSystem, Stream } from 'effect'; ${body}`);
+  expect(found.filter((e) => e.fn === "f")).toEqual([]);
 });
 
-test("does not classify a service tag reference unless it is acquired", () => {
-  expect(concrete("import { FileSystem } from 'effect'; export const tag = FileSystem.FileSystem")).toEqual([]);
-  expect(inEffect("yield* FileSystem.FileSystem")).toContainEqual(["FileSystem.FileSystem", "fs"]);
+test("raw effects evaluated eagerly are still edges", () => {
+  expect(effectful("export const f = () => Effect.succeed(Date.now())")).toEqual([["Date.now", "clock"]]);
+  expect(effectful("export const f = (xs: string[]) => Array.map(xs, (x) => console.log(x))")).toEqual([["console.log", "console"]]);
 });
 
-test("Effect's pure parts stay pure", () => {
-  const source = "import { Effect, Path } from 'effect'; export const f = Effect.gen(function*() { const path = yield* Path.Path; return yield* Effect.succeed(path.resolve('a')) })";
-  expect(findEdges("a.ts", source)).toEqual([]);
+test.each([
+  ["an ambient function passed as a value", "export const f = (xs: string[]) => xs.map(fetch)", "fetch", "network"],
+  ["destructuring", "export const f = () => { const { env } = process; return env.X }", "process.env", "process"],
+  ["element access", "export const f = () => process['env'].X", "process.env", "process"],
+])("is not silently clean through %s", (_, source, primitive, category) => {
+  expect(concrete(source)).toEqual([[primitive, category]]);
 });
 
-test("a same-named object that is not from Effect is left alone", () => {
-  expect(concrete("import { Console } from './mine.js'; export const f = () => Console.log('x')")).toEqual([]);
+test("shadowed names are not picked up by the new forms", () => {
+  expect(concrete("export const f = (fetch: any, xs: string[]) => xs.map(fetch)")).toEqual([]);
+  expect(concrete("export const f = (process: any) => { const { env } = process; return process['env'] }")).toEqual([]);
 });
 
 // The analyzer has to see its own shell.
-test.each([
-  ["project/project.ts", "readPackage", "fs"],
-  ["project/project.ts", "readPackage", "console"],
-  ["project/project.ts", "sourceFiles", "fs"],
-  ["project/project.ts", "gitFiles", "process"],
-  ["project/cache.ts", "analyzerVersion", "fs"],
-  ["project/cache.ts", "makeCache.beginIndex", "fs"],
-  ["project/cache.ts", "makeCache.beginIndex.factsIn", "fs"],
-])("finds in its own %s that %s reaches %s", (name, fn, category) => {
+test.each(["index.ts", "cli-main.ts"])("finds where its own %s runs Effects", (name) => {
   const source = readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
-  expect(findEdges(name, source).filter((e) => e.fn === fn).map((e) => e.category)).toContain(category);
+  expect(findEdges(name, source).map((e) => e.category)).toContain("run");
 });
 
 
@@ -251,17 +249,6 @@ test("Effect namespace configuration and unknown members stay pure", () => {
   const source = "import { Console, Random } from \"effect\"; export const f = () => { Console.layer; Console.withConsole; Console.someFutureMember; Random.layer; Random.withSeed; Random.someFutureMember; }";
   expect(concrete(source)).toEqual([]);
 });
-
-test("recognizes explicitly supported Console and Random operations", () => {
-  const source = "import { Console, Random } from \"effect\"; export const f = () => { Console.log(\"hello\"); Console.logWarning(\"careful\"); Random.next; Random.nextInt; }";
-  expect(concrete(source)).toEqual([
-    ["Console.log", "console"],
-    ["Console.logWarning", "console"],
-    ["Random.next", "random"],
-    ["Random.nextInt", "random"],
-  ]);
-});
-
 
 test.each([
   ["a parameter shadows a platform API throughout its function", "export const run = (fetch: () => unknown) => fetch()", []],

@@ -60,18 +60,9 @@ Process-related recognition includes supported process and child-process APIs an
 
 ### Effect library
 
-The analyzer recognizes selected operations by their imported Effect module namespace. Root namespace imports are supported, for example:
+An Effect value only describes work, so the edge is where it is run: `Effect.run*`, `run*` on a `ManagedRuntime` made in the same file, and `runMain`. These are reported in the `run` category.
 
-```ts
-import * as Effect from "effect";
-import * as FileSystem from "@effect/platform";
-```
-
-Recognized effect-producing operations include selected `Effect` operations (notably `Effect.sleep` and `Effect.log*`), Console logging methods, Random generation/shuffle methods, clock/time operations, and HTTP client request methods. Namespace membership alone does not make every property effectful: configuration and layer members such as `Console.layer`, `Console.withConsole`, `Random.layer`, and `Random.withSeed` are intentionally not classified as effects.
-
-Service tags represent capabilities. Supported service acquisition includes filesystem, child-process/stdio, terminal, HTTP client, and key-value storage services. The analyzer distinguishes an actual supported acquisition form from merely referring to a tag: a bare expression such as `FileSystem.FileSystem` is not, by itself, an effect. Supported forms include yielding a service tag and yielding a service tag after piping it into an Effect operation.
-
-Do not generalize these rules to arbitrary custom services, methods on service values, or every Effect API. If a service operation is not recognized, treat it as unresolved/unknown and inspect it rather than assuming it is pure.
+Raw side effects in plain code are edges too. Anything inside a callback passed to `Effect`, `Stream`, `Sink`, `Channel` or `Layer` is not, including logging, clock, random and service use. A `run*` call nested there is still reported.
 
 ## Worked example: token refresh in `oidc-client`
 
@@ -112,8 +103,6 @@ The exact report depends on the source and the analyzer's supported syntax; the 
 - **Scanning the repository to discover scope.** Find the likely target files first, then run a narrow `find_edges` query.
 - **Using a full graph as a planning shortcut.** `export_graph` is for requested diagrams, not implementation planning.
 - **Treating missing edges as proof of purity.** Inspect unresolved calls, injected dependencies, and APIs outside the recognized patterns.
-- **Assuming every Effect namespace member is effectful.** Configuration/layer members can be pure; use the reported recognized operations and inspect uncertain cases.
-- **Treating a service tag reference as service acquisition.** Verify that the code actually acquires/yields the service in a supported form.
 - **Adding `Date.now()` or `Math.random()` to a core helper.** Obtain the value at the shell and inject it.
 - **Adding network or filesystem calls to a utility/domain module for convenience.** Put the operation at an outer boundary and pass data/capabilities inward.
 - **Ignoring `unknown` findings.** Unresolved calls need review; they are not safe-to-ignore purity results.

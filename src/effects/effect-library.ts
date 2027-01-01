@@ -1,11 +1,12 @@
-// Pure: what counts as a side effect when a file uses the Effect library.
+// Pure: what Effect-TS syntax means for edges. An Effect value only describes
+// work, so the edge is where it is run.
 import ts from "typescript";
 import type { EffectCategory } from "./edge.js";
 
-/** Local name -> Effect module it refers to, e.g. `FS` -> `FileSystem`. */
+/** Local name -> Effect module it refers to, e.g. `FX` -> `Effect`. */
 export type EffectModules = ReadonlyMap<string, string>;
 
-const FROM_EFFECT = /^(?:effect|@effect\/platform)(?:\/|$)/;
+const FROM_EFFECT = /^(?:effect|@effect\/platform(?:-[\w-]+)?)(?:\/|$)/;
 
 export const effectModules = (file: ts.SourceFile): EffectModules =>
   new Map(
@@ -22,75 +23,63 @@ export const effectModules = (file: ts.SourceFile): EffectModules =>
     }),
   );
 
-const only = (category: EffectCategory, ...members: string[]) => (member: string) =>
-  members.includes(member) ? category : undefined;
+const RUN = /^run(?:Promise|Sync|Fork|Callback)/;
 
-// Members that perform an effect when the resulting Effect runs.
-const MEMBERS: Record<string, (member: string) => EffectCategory | undefined> = {
-  // Keep this list intentional: namespace configuration and layer members are pure.
-  Console: only("console", "log", "logTrace", "logDebug", "logInfo", "logWarning", "logError", "logFatal", "logWithLevel"),
-  Random: only("random", "next", "nextBoolean", "nextInt", "nextRange", "nextIntBetween", "shuffle"),
-  Clock: only("clock", "currentTimeMillis", "currentTimeNanos", "clockWith"),
-  DateTime: only("clock", "now", "nowAsDate"),
-  HttpClient: only("network", "get", "post", "put", "patch", "del", "head", "options", "execute"),
-  Effect: (member) =>
-    member === "sleep" ? "timer" : /^log(?:Trace|Debug|Info|Warning|Error|Fatal|WithLevel)?$/.test(member) ? "console" : undefined,
-};
+// Modules whose callbacks wait for a run. `Array.map` and friends are not here:
+// they call back immediately.
+const DEFERRING = new Set(["Effect", "Stream", "Sink", "Channel", "Layer"]);
 
-// Services that stand for a capability. Asking for one is what makes a function effectful.
-const SERVICES: Record<string, EffectCategory> = {
-  FileSystem: "fs",
-  ChildProcessSpawner: "process",
-  Stdio: "process",
-  Terminal: "console",
-  HttpClient: "network",
-  KeyValueStore: "storage",
-};
+const leftmost = (node: ts.Expression): ts.Identifier | undefined =>
+  ts.isIdentifier(node) ? node
+    : ts.isPropertyAccessExpression(node) || ts.isCallExpression(node) ? leftmost(node.expression)
+    : undefined;
 
-/** `Module.member` as [module, member], when `Module` came from Effect. */
-const moduleMember = (expression: ts.Expression, modules: EffectModules): readonly [string, string] | undefined => {
-  if (!ts.isPropertyAccessExpression(expression) || !ts.isIdentifier(expression.expression)) return undefined;
-  const module = modules.get(expression.expression.text);
-  return module === undefined ? undefined : [module, expression.name.text];
-};
+export const isDeferringCall = (node: ts.Node, modules: EffectModules): boolean =>
+  ts.isCallExpression(node) && DEFERRING.has(modules.get(leftmost(node.expression)?.text ?? "") ?? "");
 
-/** The effect of referring to `Module.member`: an effectful operation or a service tag. */
-export const effectMember = (expression: ts.Expression, modules: EffectModules): EffectCategory | undefined => {
-  const found = moduleMember(expression, modules);
-  if (!found) return undefined;
-  const [module, member] = found;
-  const operation = MEMBERS[module]?.(member);
-  if (operation) return operation;
-
-  // A service tag is effectful when used as the receiver of `.pipe(...)`.
-  // Keep the reported primitive at the tag itself, not the whole pipeline.
-  const parent = expression.parent;
-  if (SERVICES[module] && ts.isPropertyAccessExpression(parent) &&
-    parent.expression === expression && parent.name.text === "pipe" &&
-    ts.isCallExpression(parent.parent) && parent.parent.expression === parent) {
-    return SERVICES[module];
+/** Whether a node sits in a callback that only executes when an Effect is run. */
+export const isDeferred = (node: ts.Node, modules: EffectModules): boolean => {
+  for (let current = node; current.parent; current = current.parent) {
+    if (!ts.isFunctionLike(current)) continue;
+    // Step out of `{ try: () => ... }` and `[() => ...]` to the call receiving it.
+    let argument: ts.Node = current;
+    while (ts.isPropertyAssignment(argument.parent) || ts.isObjectLiteralExpression(argument.parent) ||
+      ts.isArrayLiteralExpression(argument.parent)) argument = argument.parent;
+    // A method shorthand's parent is the object literal itself, covered above.
+    if (isDeferringCall(argument.parent, modules)) return true;
   }
-  return undefined;
+  return false;
 };
 
-/** The service tag acquired by `yield* Module.Module`. */
-const acquired = (expression: ts.Expression, modules: EffectModules): string | undefined => {
-  if (!ts.isYieldExpression(expression) || !expression.asteriskToken || !expression.expression) return undefined;
-  const target = expression.expression;
-  const direct = moduleMember(target, modules);
-  if (direct && direct[0] === direct[1]) return direct[0];
-  // Service tags are often piped into an Effect before being yielded.
-  if (ts.isCallExpression(target) && ts.isPropertyAccessExpression(target.expression) &&
-    target.expression.name.text === "pipe") {
-    const piped = moduleMember(target.expression.expression, modules);
-    if (piped && piped[0] === piped[1]) return piped[0];
-  }
-  return undefined;
+const isManagedRuntime = (expression: ts.Expression, modules: EffectModules): boolean =>
+  ts.isCallExpression(expression) && ts.isPropertyAccessExpression(expression.expression) &&
+  expression.expression.name.text === "make" && ts.isIdentifier(expression.expression.expression) &&
+  modules.get(expression.expression.expression.text) === "ManagedRuntime";
+
+/** Values whose `run*` members execute Effects: `ManagedRuntime.make(...)`. */
+export const runtimeSource = (modules: EffectModules) => (expression: ts.Expression): true | undefined =>
+  isManagedRuntime(expression, modules) || undefined;
+
+/** `run` when `Module.member` (or `runtime.member`) executes an Effect. */
+export const runMember = (
+  expression: ts.PropertyAccessExpression,
+  modules: EffectModules,
+  isRuntime: (receiver: ts.Expression) => boolean,
+): EffectCategory | undefined => {
+  const member = expression.name.text;
+  const receiver = expression.expression;
+  const module = ts.isIdentifier(receiver) ? modules.get(receiver.text) : undefined;
+  if (member === "runMain" && module !== undefined) return "run";
+  if (!RUN.test(member)) return undefined;
+  return module === "Effect" || isRuntime(receiver) ? "run" : undefined;
 };
 
-export const serviceCategory = (expression: ts.Expression, modules: EffectModules): EffectCategory | undefined =>
-  SERVICES[acquired(expression, modules) ?? ""];
-
-/** `Path` is a service too, but everything on it is pure. */
-export const isPathService = (expression: ts.Expression, modules: EffectModules): true | undefined =>
-  acquired(expression, modules) === "Path" || undefined;
+/** Local names of `run*` functions imported directly from `effect/Effect`. */
+export const runImports = (file: ts.SourceFile): ReadonlyArray<string> =>
+  file.statements.flatMap((s) => {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier) || s.moduleSpecifier.text !== "effect/Effect") return [];
+    const bindings = s.importClause?.namedBindings;
+    return bindings && ts.isNamedImports(bindings)
+      ? bindings.elements.filter((e) => RUN.test((e.propertyName ?? e.name).text)).map((e) => e.name.text)
+      : [];
+  });
