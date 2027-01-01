@@ -1,6 +1,0 @@
-.direnv/
-.rigup/
-node_modules/
-dist/
-.vitest/*
-.worktrees/*
