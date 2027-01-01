@@ -1,11 +1,9 @@
-import { type Edge, type FunctionId, functionKey } from "./edge.js";
+import { functionId, type Edge, type FunctionId, functionKey } from "./edge.js";
 import type { LinkedProject } from "./link.js";
 
-export interface ImpactCaller {
-  file: string;
-  fn: string;
-  depth: number;
-  callSites: ReadonlyArray<number>;
+export interface ImpactCaller extends FunctionId {
+  readonly depth: number;
+  readonly callSites: ReadonlyArray<number>;
 }
 
 export interface ImpactResult {
@@ -16,7 +14,7 @@ export interface ImpactResult {
 
 /** Find all statically resolved callers, nearest first, including transitive callers. */
 export const impactAnalysis = (linked: LinkedProject, file: string, fn: string): ImpactResult => {
-  const target = { file, fn };
+  const target = functionId(file, fn);
   const reverse = new Map<string, Array<{ from: FunctionId; line: number }>>();
   for (const call of linked.calls) {
     const key = functionKey(call.to);
@@ -47,7 +45,7 @@ export const impactAnalysis = (linked: LinkedProject, file: string, fn: string):
   }
 
   const callers = [...found.values()]
-    .map((caller) => ({ ...caller, callSites: [...new Set(caller.callSites)].sort((a, b) => a - b) }))
+    .map((caller) => ({ ...functionId(caller.file, caller.fn), depth: caller.depth, callSites: [...new Set(caller.callSites)].sort((a, b) => a - b) }))
     .sort((a, b) => a.depth - b.depth || a.file.localeCompare(b.file) || a.fn.localeCompare(b.fn));
   const effects = (linked.edges.get(file) ?? []).filter((edge) => edge.fn === fn);
   return { target, effects, callers };
