@@ -142,7 +142,7 @@ export const linkDetailed = (
           ? constructor
           : resolution.fn;
         const to = id(resolution.file, fn);
-        const modulePath = relative(resolution.file).replace(/\\\\/g, "/");
+        const modulePath = relative(resolution.file).replace(/\\/g, "/");
         const inferred = registry.filter((rule) =>
           rule.module === modulePath &&
           (rule.imports === undefined || rule.imports.some((name) => String(name) === imported.imported)),

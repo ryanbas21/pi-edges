@@ -62,6 +62,9 @@ const CONVENTIONS = [
 ] as const;
 
 const stripped = (file: string) => file.replace(/\.[cm]?[jt]sx?$/, "");
+const isTestFile = (file: string): boolean =>
+  /(?:^|\/)(?:__tests__|tests?)(?:\/|$)/i.test(file) ||
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(file);
 
 /**
  * Parse source syntax into enriched I/O facts. Comments and string contents

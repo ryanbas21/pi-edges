@@ -50,7 +50,7 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
           (from, specifier) => path.resolve(path.dirname(from), specifier),
           packages,
           config?.effects ?? [],
-          cwd === undefined ? (file) => file : (file) => path.relative(cwd, file).replace(/\\\\/g, "/"),
+          cwd === undefined ? (file) => file : (file) => path.relative(cwd, file).replace(/\\/g, "/"),
         ));
     });
 
