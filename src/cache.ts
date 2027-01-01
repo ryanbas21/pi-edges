@@ -1,12 +1,13 @@
 // Per-file graph facts, held in memory and on disk, keyed by content hash.
 import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect";
+import type { BadArgument, PlatformError } from "effect/PlatformError";
 import { Digest } from "effect/crypto";
 import { KeyValueStore } from "effect/persistence";
 import ts from "typescript";
-import { analyze } from "./core.js";
+import { analyze, type Facts } from "./core.js";
 import { EffectCategory } from "./edge.js";
-import { readProjectConfig } from "./config.js";
-import { attempt } from "./errors.js";
+import { readProjectConfig, type ProjectConfig } from "./config.js";
+import { attempt, type AnalysisError } from "./errors.js";
 
 const Entry = Schema.fromJsonString(
   Schema.Struct({
@@ -28,12 +29,16 @@ const Entry = Schema.fromJsonString(
   }),
 );
 
+type StoredEntry = typeof Entry.Type;
+
 const sha256 = Effect.fn("sha256")(function*(text: string) {
   const digest = yield* Digest.Digest;
   return yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text));
 });
 
 // Editing the analyzer or upgrading TypeScript invalidates every entry.
+// Recomputed at the start of every index (not cached for the process), so a
+// live session that edits pi-edges itself sees the new analyzer on reindex.
 const analyzerVersion = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -51,56 +56,96 @@ const analyzerVersion = Effect.gen(function*() {
   return yield* sha256(ts.version + sources.join("\0"));
 });
 
-export const makeCache = Effect.gen(function*() {
-  const version = yield* Effect.cached(analyzerVersion);
-  const memory = MutableHashMap.empty<string, typeof Entry.Type>();
+/** One indexing pass: the parsed config and analyzer version, read once. */
+export interface Cache {
+  readonly beginIndex: (cwd: string) => Effect.Effect<CacheIndex, CacheE, CacheR>;
+}
 
-  // A broken or unwritable cache only costs a re-analysis.
-  return Effect.fn("factsIn")(function*(cwd: string, file: string) {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const absolute = path.resolve(cwd, file);
-    const source = yield* fs.readFileString(absolute);
-    const projectConfig = yield* readProjectConfig(cwd);
-    const registryHash = yield* sha256(projectConfig.raw);
-    const registry = projectConfig.effects;
-    const key = `${yield* version}:${registryHash}:${yield* sha256(source)}`;
+/** Per-index cache view. Only the effect registry keys facts, so editing
+ * boundary rules, suppressions, or `enabled` never triggers re-analysis. */
+export interface CacheIndex {
+  readonly config: ProjectConfig;
+  readonly factsIn: (file: string) => Effect.Effect<Facts, CacheE, CacheR>;
+  readonly prune: (survivors: ReadonlyArray<string>) => Effect.Effect<void, never, CacheR>;
+}
 
-    const hot = MutableHashMap.get(memory, absolute);
-    if (Option.isSome(hot) && hot.value.key === key) return hot.value.facts;
+type CacheR = FileSystem.FileSystem | Path.Path | Digest.Digest;
+type CacheE = PlatformError | BadArgument | AnalysisError;
 
-    const id = yield* sha256(absolute);
-    const directory = path.join(cwd, ".pi", "cache", "edges");
-    const onDisk = <A, E>(use: (store: KeyValueStore.KeyValueStore) => Effect.Effect<A, E>) =>
-      KeyValueStore.KeyValueStore.pipe(
-        Effect.flatMap(use),
-        Effect.provide(KeyValueStore.layerFileSystem(directory)),
-      );
+export const makeCache: Effect.Effect<Cache> = Effect.sync(() => {
+  const memory = MutableHashMap.empty<string, StoredEntry>();
 
-    const stored = yield* onDisk((store) => store.get(id)).pipe(
-      Effect.flatMap((stored) =>
-        stored === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Entry)(stored),
-      ),
-      Effect.tapError((error) => Effect.logDebug(`[pi-edges] cache read failed for ${absolute}; re-analyzing: ${String(error)}`)),
-      Effect.option,
-    );
-    if (Option.isSome(stored) && stored.value !== null && stored.value.key === key) {
-      MutableHashMap.set(memory, absolute, stored.value);
-      return stored.value.facts;
-    }
+  const beginIndex = (cwd: string): Effect.Effect<CacheIndex, CacheE, CacheR> =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* readProjectConfig(cwd);
+      const version = yield* analyzerVersion;
+      // Only effects change a file's facts; rule tuning must not re-analyze.
+      const registryHash = yield* sha256(JSON.stringify(config.effects));
+      const registry = config.effects;
+      const directory = path.join(cwd, ".pi", "cache", "edges");
 
-    const facts = yield* attempt("analyzing source", () => analyze(absolute, source, registry));
-    const entry: typeof Entry.Type = { key, facts };
-    MutableHashMap.set(memory, absolute, entry);
-    yield* onDisk((store) =>
-      store.set(".gitignore", "*\n").pipe(
-        Effect.andThen(Schema.encodeEffect(Entry)(entry)),
-        Effect.flatMap((json) => store.set(id, json)),
-      ),
-    ).pipe(
-      Effect.tapError((error) => Effect.logWarning(`[pi-edges] cache write failed for ${absolute}: ${String(error)}`)),
-      Effect.ignore,
-    );
-    return entry.facts;
-  });
+      const onDisk = <A, E>(use: (store: KeyValueStore.KeyValueStore) => Effect.Effect<A, E>) =>
+        KeyValueStore.KeyValueStore.pipe(
+          Effect.flatMap(use),
+          Effect.provide(KeyValueStore.layerFileSystem(directory)),
+        );
+
+      const factsIn = (file: string): Effect.Effect<Facts, CacheE, CacheR> =>
+        Effect.gen(function*() {
+          const absolute = path.resolve(cwd, file);
+          const source = yield* fs.readFileString(absolute);
+          const key = `${version}:${registryHash}:${yield* sha256(source)}`;
+
+          const hot = MutableHashMap.get(memory, absolute);
+          if (Option.isSome(hot) && hot.value.key === key) return hot.value.facts;
+
+          const id = yield* sha256(absolute);
+          const stored: StoredEntry | undefined = yield* onDisk((store) => store.get(id)).pipe(
+            Effect.flatMap((value) =>
+              value === undefined
+                ? Effect.succeed(undefined)
+                : Schema.decodeUnknownEffect(Entry)(value).pipe(
+                  Effect.map((decoded) => decoded as StoredEntry),
+                  Effect.orElseSucceed(() => undefined),
+                ),
+            ),
+            Effect.orElseSucceed(() => undefined),
+          );
+          if (stored?.key === key) {
+            MutableHashMap.set(memory, absolute, stored);
+            return stored.facts;
+          }
+
+          const facts = yield* attempt("analyzing source", () => analyze(absolute, source, registry));
+          const entry: StoredEntry = { key, facts };
+          MutableHashMap.set(memory, absolute, entry);
+          yield* onDisk((store) =>
+            store.set(".gitignore", "*\n").pipe(
+              Effect.andThen(Schema.encodeEffect(Entry)(entry)),
+              Effect.flatMap((json) => store.set(id, json)),
+            ),
+          ).pipe(
+            Effect.tapError((error) => Effect.logWarning(`[pi-edges] cache write failed for ${absolute}: ${String(error)}`)),
+            Effect.ignore,
+          );
+          return entry.facts;
+        });
+
+      const prune = (survivors: ReadonlyArray<string>): Effect.Effect<void, never, CacheR> =>
+        Effect.gen(function*() {
+          const keep = new Set(yield* Effect.forEach(survivors, (file) => sha256(file)));
+          const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
+          yield* Effect.forEach(
+            names.filter((name) => name !== ".gitignore" && !keep.has(name)),
+            (name) => fs.remove(path.join(directory, name)).pipe(Effect.ignore),
+            { discard: true },
+          );
+        });
+
+      return { config, factsIn, prune } satisfies CacheIndex;
+    });
+
+  return { beginIndex } satisfies Cache;
 });

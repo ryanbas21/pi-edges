@@ -11,7 +11,7 @@ test("persists, reuses and invalidates by content", async () => {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     const directory = `${cwd}/.pi/cache/edges`;
-    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map((facts) => edgesOf("a.ts", facts).map((e) => toFinding(e, "a.ts"))));
+    const run = Effect.flatMap(makeCache, (cache) => Effect.flatMap(cache.beginIndex(cwd), (index) => index.factsIn("a.ts"))).pipe(Effect.map((facts) => edgesOf("a.ts", facts).map((e) => toFinding(e, "a.ts"))));
 
     yield* fs.writeFileString(`${cwd}/a.ts`, "const f = () => fetch('/x');");
     expect((yield* run).map((e) => e.primitive)).toEqual(["fetch"]);
@@ -47,7 +47,7 @@ test("invalidates cached facts when the custom effect registry changes", async (
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/a.ts`, 'import { connect } from "@acme/db"; export const run = () => connect();');
-    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts")).pipe(Effect.map((facts) => edgesOf("a.ts", facts).map((e) => toFinding(e, "a.ts"))));
+    const run = Effect.flatMap(makeCache, (cache) => Effect.flatMap(cache.beginIndex(cwd), (index) => index.factsIn("a.ts"))).pipe(Effect.map((facts) => edgesOf("a.ts", facts).map((e) => toFinding(e, "a.ts"))));
     expect((yield* run).map((edge) => edge.category)).toEqual(["unknown"]);
     if (!(yield* fs.exists(`${cwd}/.pi`))) yield* fs.makeDirectory(`${cwd}/.pi`);
     yield* fs.writeFileString(`${cwd}/.pi/edges.json`, JSON.stringify({
@@ -65,7 +65,7 @@ test("cached facts are the same as freshly analyzed ones", async () => {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/a.ts`, source);
-    const run = Effect.flatMap(makeCache, (factsIn) => factsIn(cwd, "a.ts"));
+    const run = Effect.flatMap(makeCache, (cache) => Effect.flatMap(cache.beginIndex(cwd), (index) => index.factsIn("a.ts")));
     yield* run;
     // A new cache instance has nothing in memory, so this comes from disk.
     expect(yield* run).toEqual(analyze(`${cwd}/a.ts`, source));

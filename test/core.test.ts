@@ -239,7 +239,8 @@ test.each([
   ["project.ts", "sourceFiles", "fs"],
   ["project.ts", "gitFiles", "process"],
   ["cache.ts", "analyzerVersion", "fs"],
-  ["cache.ts", "makeCache", "fs"],
+  ["cache.ts", "makeCache.beginIndex", "fs"],
+  ["cache.ts", "makeCache.beginIndex.factsIn", "fs"],
 ])("finds in its own %s that %s reaches %s", (name, fn, category) => {
   const source = readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
   expect(findEdges(name, source).filter((e) => e.fn === fn).map((e) => e.category)).toContain(category);
