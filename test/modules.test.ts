@@ -78,3 +78,13 @@ test("default re-exports have an explicit imported-name variant", () => {
     specifier: "./save.js",
   }]);
 });
+
+test("external default re-exports are not represented as named bindings", () => {
+  const file = parse('export { default as create } from "./factory.js";');
+  expect(namedExports(file)).toEqual([{
+    _tag: "ReExport",
+    name: "create",
+    imported: { _tag: "Default" },
+    specifier: "./factory.js",
+  }]);
+});
