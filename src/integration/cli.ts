@@ -1,12 +1,12 @@
 import { Console, Effect, Path } from "effect";
 import { Argument, Command } from "effect/cli";
-import { report } from "./core.js";
-import { toFinding } from "./edge.js";
-import { toMermaid } from "./diagram.js";
-import { configState } from "./config.js";
-import { AnalysisError } from "./errors.js";
-import { formatBoundaryViolations } from "./policy.js";
-import { EdgeProject } from "./service.js";
+import { report } from "../analysis/core.js";
+import { toFinding } from "../effects/edge.js";
+import { toMermaid } from "../presentation/diagram.js";
+import { configState } from "../project/config.js";
+import { AnalysisError } from "../project/errors.js";
+import { formatBoundaryViolations } from "../presentation/policy.js";
+import { EdgeProject } from "../project/service.js";
 
 /** Index the current directory. */
 const indexed = Effect.gen(function*() {

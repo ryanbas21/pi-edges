@@ -1,7 +1,7 @@
 // Shell: find the source files under a directory and load their facts.
 import { Data, Effect, FileSystem, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { Facts } from "./core.js";
+import type { Facts } from "../analysis/core.js";
 import type { Package } from "./workspace.js";
 
 const SKIP = new Set(["node_modules", ".git", ".pi", "dist", "build", "coverage", ".svelte-kit", ".nx"]);

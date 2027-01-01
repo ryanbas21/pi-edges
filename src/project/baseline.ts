@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Path, Schema } from "effect";
-import { Category } from "./core.js";
-import type { BoundaryViolation } from "./policy.js";
+import { Category } from "../analysis/core.js";
+import type { BoundaryViolation } from "../presentation/policy.js";
 
 export interface BaselineEntry {
   rule: string;

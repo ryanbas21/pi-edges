@@ -1,6 +1,6 @@
 import { Array as Arr, Order, Result } from "effect";
-import { type Category, type Confidence, type Edge, toFinding } from "./edge.js";
-import type { BoundaryRule, BoundarySuppression } from "./config.js";
+import { type Category, type Confidence, type Edge, toFinding } from "../effects/edge.js";
+import type { BoundaryRule, BoundarySuppression } from "../project/config.js";
 
 export interface BoundaryViolation {
   rule: string;

@@ -1,10 +1,10 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { expect, test } from "vitest";
-import { findEdges } from "../src/core.js";
-import { toFinding } from "../src/edge.js";
+import { findEdges } from "../src/analysis/core.js";
+import { toFinding } from "../src/effects/edge.js";
 import extension from "../src/index.js";
-import { designNotes, designNotesFor } from "../src/design.js";
+import { designNotes, designNotesFor } from "../src/analysis/design.js";
 
 // Test doubles follow the repo's existing pattern (see test/index.test.ts):
 // structural `Record<string, any>` mocks for Pi's ~100-method ExtensionAPI.

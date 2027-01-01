@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { analyzeDesign } from "../src/design.js";
-import type { Finding } from "../src/edge.js";
+import { analyzeDesign } from "../src/analysis/design.js";
+import type { Finding } from "../src/effects/edge.js";
 
 const finding = (
   fn: string,

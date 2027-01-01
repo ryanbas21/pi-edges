@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { EffectCategory } from "./edge.js";
+import type { EffectCategory } from "../effects/edge.js";
 
 export type BindingName = string & { readonly __brand: "BindingName" };
 export type ModuleSpecifier = string & { readonly __brand: "ModuleSpecifier" };
@@ -99,12 +99,6 @@ export const resolveBinding = (name: string, from: ts.Node): BindingResolution =
       return declared(semanticName, "catch-parameter", scope.variableDeclaration);
     if ((ts.isFunctionExpression(scope) || ts.isClassExpression(scope)) && scope.name?.text === semanticName)
       return declared(semanticName, ts.isFunctionExpression(scope) ? "function" : "class", scope);
-
-    // A parameter is a binding in the function scope, not an ancestor of body uses.
-    if (ts.isFunctionLike(scope)) {
-      const parameter = scope.parameters.find((item) => hasName(item.name, semanticName));
-      if (parameter) return declared(semanticName, "parameter", parameter);
-    }
 
     if (ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) {
       const declaration = loopDeclaration(scope, semanticName);

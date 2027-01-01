@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem } from "effect";
 import { expect, test } from "vitest";
-import { configState, disableProjectConfig, readProjectConfig } from "../src/config.js";
+import { configState, disableProjectConfig, readProjectConfig } from "../src/project/config.js";
 
 const scoped = <A, E>(program: Effect.Effect<A, E, FileSystem.FileSystem>) =>
   Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));

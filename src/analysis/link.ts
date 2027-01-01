@@ -1,9 +1,9 @@
 // Pure: join per-file facts into one graph and run taint over all of it.
-import type { Facts } from "./core.js";
-import { functionId, type Edge, type FunctionId, unresolved } from "./edge.js";
-import type { Export } from "./modules.js";
-import { type Call, taint } from "./graph.js";
-import { candidates, findPackage, type Package } from "./workspace.js";
+import type { Facts, EffectRule } from "./core.js";
+import { functionId, type Edge, type FunctionId, unresolved } from "../effects/edge.js";
+import type { Export } from "../modules/modules.js";
+import { type Call, taint } from "../graph/graph.js";
+import { candidates, findPackage, type Package } from "../project/workspace.js";
 
 export type Project = ReadonlyMap<string, Facts>;
 export type Join = (fromFile: string, specifier: string) => string;
@@ -104,6 +104,8 @@ export const linkDetailed = (
   project: Project,
   join: Join,
   packages: ReadonlyArray<Package> = [],
+  registry: ReadonlyArray<EffectRule> = [],
+  relative: (file: string) => string = (file) => file,
 ): LinkedProject => {
   const resolve: Resolve = (from, specifier) => resolveModule(project, packages, join, from, specifier);
   const id = (file: string, fn: string): FunctionId => functionId(file, fn);
@@ -140,6 +142,19 @@ export const linkDetailed = (
           ? constructor
           : resolution.fn;
         const to = id(resolution.file, fn);
+        const modulePath = relative(resolution.file).replace(/\\/g, "/");
+        const inferred = registry.filter((rule) =>
+          rule.module === modulePath &&
+          (rule.imports === undefined || rule.imports.some((name) => String(name) === imported.imported)),
+        );
+        for (const rule of inferred) own.push({
+          _tag: "Direct",
+          fn: pending.from,
+          primitive: `${modulePath}#${fn}()`,
+          category: rule.category,
+          confidence: "high",
+          line: pending.line,
+        });
         calls.push({ from, to, line: pending.line });
         importResolutions.push({ _tag: "Resolved", from, local: pending.local, specifier, line: pending.line, target: to });
       } else {

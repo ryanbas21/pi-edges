@@ -1,5 +1,5 @@
 // Advisory output: what the analyzer recognized, with no boundary verdict.
-import { type Edge, toFinding } from "./edge.js";
+import { type Edge, toFinding } from "../effects/edge.js";
 
 /**
  * Format recognized effects without a boundary verdict.

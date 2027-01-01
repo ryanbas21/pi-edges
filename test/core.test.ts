@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { analyze, edgesOf, findEdges, newEdges } from "../src/core.js";
-import { toFinding } from "../src/edge.js";
+import { analyze, edgesOf, findEdges, newEdges } from "../src/analysis/core.js";
+import { toFinding } from "../src/effects/edge.js";
 
 const names = (src: string) => findEdges("a.ts", src).map((e) => `${e.fn}:${toFinding(e, "a.ts").primitive}`);
 
@@ -234,13 +234,13 @@ test("a same-named object that is not from Effect is left alone", () => {
 
 // The analyzer has to see its own shell.
 test.each([
-  ["project.ts", "readPackage", "fs"],
-  ["project.ts", "readPackage", "console"],
-  ["project.ts", "sourceFiles", "fs"],
-  ["project.ts", "gitFiles", "process"],
-  ["cache.ts", "analyzerVersion", "fs"],
-  ["cache.ts", "makeCache.beginIndex", "fs"],
-  ["cache.ts", "makeCache.beginIndex.factsIn", "fs"],
+  ["project/project.ts", "readPackage", "fs"],
+  ["project/project.ts", "readPackage", "console"],
+  ["project/project.ts", "sourceFiles", "fs"],
+  ["project/project.ts", "gitFiles", "process"],
+  ["project/cache.ts", "analyzerVersion", "fs"],
+  ["project/cache.ts", "makeCache.beginIndex", "fs"],
+  ["project/cache.ts", "makeCache.beginIndex.factsIn", "fs"],
 ])("finds in its own %s that %s reaches %s", (name, fn, category) => {
   const source = readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
   expect(findEdges(name, source).filter((e) => e.fn === fn).map((e) => e.category)).toContain(category);

@@ -3,22 +3,22 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Path, Schema, Semaphore } from "effect";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { newEdges, report } from "./core.js";
-import { Category, type Edge, toFinding } from "./edge.js";
-import { ACTIONS, parseEdgesCommand } from "./command.js";
-import { parseMutation } from "./mutation.js";
-import { traceEffects } from "./trace.js";
-import { impactAnalysis } from "./impact.js";
-import { toMermaid } from "./diagram.js";
-import { formatBoundaryViolations } from "./policy.js";
-import type { Snapshot } from "./project.js";
-import { designNotes, mutationAdvice } from "./design.js";
-import { EdgeProject } from "./service.js";
-import { attempt } from "./errors.js";
-import { configState, disableProjectConfig } from "./config.js";
-import { formatAdvisoryEffects } from "./advisory.js";
-import { INIT_CHOICES, INIT_PROMPT, unconfiguredMessage } from "./onboarding.js";
-import { loggerLayer } from "./logger.js";
+import { newEdges, report } from "./analysis/core.js";
+import { Category, type Edge, toFinding } from "./effects/edge.js";
+import { ACTIONS, parseEdgesCommand } from "./integration/command.js";
+import { parseMutation } from "./integration/mutation.js";
+import { traceEffects } from "./analysis/trace.js";
+import { impactAnalysis } from "./analysis/impact.js";
+import { toMermaid } from "./presentation/diagram.js";
+import { formatBoundaryViolations } from "./presentation/policy.js";
+import type { Snapshot } from "./project/project.js";
+import { designNotes, mutationAdvice } from "./analysis/design.js";
+import { EdgeProject } from "./project/service.js";
+import { attempt } from "./project/errors.js";
+import { configState, disableProjectConfig } from "./project/config.js";
+import { formatAdvisoryEffects } from "./integration/advisory.js";
+import { INIT_CHOICES, INIT_PROMPT, unconfiguredMessage } from "./integration/onboarding.js";
+import { loggerLayer } from "./integration/logger.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -373,7 +373,7 @@ export default function(pi: ExtensionAPI) {
         const { paths } = yield* Schema.decodeUnknownEffect(Params)(params);
         const path = yield* Path.Path;
         const project = yield* EdgeProject;
-        const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd));
+        const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd), ctx.cwd);
         const relativeEdges = (absolute: string) =>
           graph.get(absolute)?.map((edge) => toFinding(edge, absolute, (file) => path.relative(ctx.cwd, file)));
 

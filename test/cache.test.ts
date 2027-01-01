@@ -1,10 +1,10 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer } from "effect";
 import { expect, test } from "vitest";
-import { makeCache } from "../src/cache.js";
-import { analyze, edgesOf } from "../src/core.js";
-import { toFinding } from "../src/edge.js";
-import { link } from "../src/link.js";
+import { makeCache } from "../src/project/cache.js";
+import { analyze, edgesOf } from "../src/analysis/core.js";
+import { toFinding } from "../src/effects/edge.js";
+import { link } from "../src/analysis/link.js";
 
 test("persists, reuses and invalidates by content", async () => {
   const program = Effect.gen(function*() {

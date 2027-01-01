@@ -1,7 +1,7 @@
 // Parse, don't validate: enrich findings once, then render guidance from facts.
-import { asFilePath, asFunctionDesignId, asFunctionName, type Category, type EffectCategory, type FilePath, type FunctionDesignId, type FunctionName, type Finding } from "./edge.js";
+import { asFilePath, asFunctionDesignId, asFunctionName, type Category, type EffectCategory, type FilePath, type FunctionDesignId, type FunctionName, type Finding } from "../effects/edge.js";
 
-export type { FilePath, FunctionDesignId, FunctionName } from "./edge.js";
+export type { FilePath, FunctionDesignId, FunctionName } from "../effects/edge.js";
 
 export type InjectionValue = "now" | "ids" | "responses";
 

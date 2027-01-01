@@ -1,5 +1,5 @@
 // Pure call-graph propagation. Knows nothing about syntax or files.
-import { type Category, type FilePath, type FunctionId, functionKey, type ViaCall } from "./edge.js";
+import { type Category, type FilePath, type FunctionId, functionKey, type ViaCall } from "../effects/edge.js";
 
 export interface Call { from: FunctionId; to: FunctionId; line: number }
 export interface Inherited { readonly file: FilePath; readonly edge: ViaCall }

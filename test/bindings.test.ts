@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import ts from "typescript";
-import { boundValue, loadedModule, resolveBinding, type ModuleSpecifier } from "../src/bindings.js";
+import { boundValue, loadedModule, resolveBinding, type ModuleSpecifier } from "../src/bindings/bindings.js";
 
 const parse = (source: string) => ts.createSourceFile("fixture.ts", source, ts.ScriptTarget.Latest, true);
 const find = (file: ts.SourceFile, predicate: (node: ts.Node) => boolean): ts.Node => {

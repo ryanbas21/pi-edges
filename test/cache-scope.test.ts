@@ -1,7 +1,7 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Schema } from "effect";
 import { expect, test } from "vitest";
-import { makeCache, type Cache } from "../src/cache.js";
+import { makeCache, type Cache } from "../src/project/cache.js";
 
 const layers = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest);
 

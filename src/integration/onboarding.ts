@@ -1,6 +1,6 @@
 // The first-use contract for a project with no boundary configuration.
 // The decision is data so both the `/edges` command and the tools share it.
-import type { ConfigState } from "./config.js";
+import type { ConfigState } from "../project/config.js";
 
 export const INIT_PROMPT =
   "No pi-edges boundary rules are configured for this project. Infer initial rules from filename conventions and detected I/O wrappers, write .pi/edges.json, and review the result? Nothing is baselined or enforced until review.";

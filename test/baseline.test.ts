@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { compareBaseline, createBaseline } from "../src/baseline.js";
-import type { BoundaryViolation } from "../src/policy.js";
+import { compareBaseline, createBaseline } from "../src/project/baseline.js";
+import type { BoundaryViolation } from "../src/presentation/policy.js";
 
 const violation = (line: number): BoundaryViolation => ({
   rule: "domain-no-io",

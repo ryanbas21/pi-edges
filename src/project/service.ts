@@ -4,10 +4,10 @@ import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./
 import { makeCache } from "./cache.js";
 import { attempt } from "./errors.js";
 import { readProjectConfig } from "./config.js";
-import { linkDetailed } from "./link.js";
-import { applySuppressions, checkBoundaries } from "./policy.js";
+import { linkDetailed } from "../analysis/link.js";
+import { applySuppressions, checkBoundaries } from "../presentation/policy.js";
 import { loadProject, refreshProject, type Snapshot } from "./project.js";
-import { inferConfig, writeInferredConfig } from "./init.js";
+import { inferConfig, writeInferredConfig } from "../analysis/init.js";
 
 export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgeProject", {
   make: Effect.gen(function*() {
@@ -41,16 +41,23 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       Effect.flatMap(pass(cwd), ({ factsIn }) => refreshProject(cwd, previous, files, (_cwd, file) => factsIn(file)));
 
     /** Join a snapshot's per-file facts into effect edges and resolved calls. */
-    const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot) {
+    const link = Effect.fn("EdgeProject.link")(function*({ files, packages }: Snapshot, cwd?: string) {
       const path = yield* Path.Path;
+      const config = cwd === undefined ? undefined : yield* readProjectConfig(cwd);
       return yield* attempt("linking the project", () =>
-        linkDetailed(files, (from, specifier) => path.resolve(path.dirname(from), specifier), packages));
+        linkDetailed(
+          files,
+          (from, specifier) => path.resolve(path.dirname(from), specifier),
+          packages,
+          config?.effects ?? [],
+          cwd === undefined ? (file) => file : (file) => path.relative(cwd, file).replace(/\\/g, "/"),
+        ));
     });
 
     const violationsIn = Effect.fn("EdgeProject.violationsIn")(function*(cwd: string, snapshot: Snapshot) {
       const path = yield* Path.Path;
       const config = yield* readProjectConfig(cwd);
-      const { edges } = yield* link(snapshot);
+      const { edges } = yield* link(snapshot, cwd);
       const status = config === undefined ? "Missing" : config.enabled ? "Configured" : "Disabled";
       const boundaries = config?.enabled ? config.boundaries : [];
       const suppressions = config?.enabled ? config.suppressions : [];

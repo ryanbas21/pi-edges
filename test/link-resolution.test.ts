@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { expect, test } from "vitest";
-import { analyze } from "../src/core.js";
-import { linkDetailed } from "../src/link.js";
+import { analyze } from "../src/analysis/core.js";
+import { linkDetailed } from "../src/analysis/link.js";
 
 const join = (from: string, specifier: string) => posix.join(posix.dirname(from), specifier);
 const facts = (path: string, source: string) => analyze(path, source);

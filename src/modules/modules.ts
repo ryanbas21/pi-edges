@@ -1,7 +1,7 @@
 // Parse module declarations into semantic import/export variants.
 import ts from "typescript";
-import { asBindingName, asModuleSpecifier, type BindingName, type ModuleSpecifier } from "./bindings.js";
-import { asFunctionName, type FunctionName } from "./edge.js";
+import { asBindingName, asModuleSpecifier, type BindingName, type ModuleSpecifier } from "../bindings/bindings.js";
+import { asFunctionName, type FunctionName } from "../effects/edge.js";
 
 export type Import = Readonly<{
   _tag: "NamedImport";
