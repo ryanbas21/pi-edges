@@ -2,21 +2,11 @@
 import { Data, Effect, FileSystem, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Facts } from "../analysis/core.js";
-import type { Package } from "./workspace.js";
+import { PackageManifestSchema, PackageSchema, type Package } from "./workspace.js";
 
 const SKIP = new Set(["node_modules", ".git", ".pi", "dist", "build", "coverage", ".svelte-kit", ".nx"]);
 
-const Manifest = Schema.fromJsonString(
-  Schema.Struct({
-    // Private roots and `{"type":"module"}` markers have no name; that is valid.
-    name: Schema.optionalKey(Schema.String),
-    exports: Schema.optionalKey(Schema.Unknown),
-    source: Schema.optionalKey(Schema.String),
-    types: Schema.optionalKey(Schema.String),
-    module: Schema.optionalKey(Schema.String),
-    main: Schema.optionalKey(Schema.String),
-  }),
-);
+const Manifest = Schema.fromJsonString(PackageManifestSchema);
 
 export interface Snapshot { files: ReadonlyMap<string, Facts>; packages: ReadonlyArray<Package> }
 
@@ -24,7 +14,7 @@ const readPackage = (manifest: string) =>
   FileSystem.FileSystem.pipe(
     Effect.flatMap((fs) => fs.readFileString(manifest)),
     Effect.flatMap((json) => Schema.decodeUnknownEffect(Manifest)(json)),
-    Effect.map(({ name, ...found }): Package[] => name ? [{ ...found, name, manifest }] : []),
+    Effect.map(({ name, ...found }): Package[] => name ? [Schema.decodeUnknownSync(PackageSchema)({ ...found, name, manifest })] : []),
     Effect.tapError((error) => Effect.logWarning(
       `[pi-edges] ignoring invalid package manifest ${manifest}: ${String(error)}`,
     )),
