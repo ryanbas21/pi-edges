@@ -33,6 +33,13 @@ const unconfigured = () => {
   return { cwd, run, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 };
 
+test("built CLI reports the package version", () => {
+  const executable = fileURLToPath(new URL("../dist/src/cli-main.js", import.meta.url));
+  const result = spawnSync(process.execPath, [executable, "--version"], { encoding: "utf8" });
+  expect(result.status).toBe(0);
+  expect(result.stdout.trim()).toBe(`pi-edges v${manifest.version}`);
+});
+
 test("check without project config refuses with remediation instead of a green 0-rule verdict", () => {
   const { run, cleanup } = unconfigured();
   try {
