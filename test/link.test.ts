@@ -1,8 +1,10 @@
 import { posix } from "node:path";
+import { Schema } from "effect";
 import { expect, test } from "vitest";
 import { analyze } from "../src/core.js";
 import { link } from "../src/link.js";
 import { toFinding } from "../src/edge.js";
+import { PackageExportsSchema } from "../src/project/workspace.js";
 
 const run = (files: Record<string, string>) => {
   const project = new Map(Object.entries(files).map(([p, s]) => [p, analyze(p, s)]));
@@ -128,4 +130,16 @@ test("resolves a default-imported named default function", () => {
   const found = run(files);
   expect(found).toHaveLength(1);
   expect(found[0]).toContain("main:/lib.ts#persist()");
+});
+
+test("package exports schema accepts conditional targets, arrays and blocked null targets", () => {
+  const parsed = Schema.decodeUnknownSync(PackageExportsSchema)({
+    ".": { types: "./dist/index.d.ts", import: ["./dist/index.js", null] },
+    "./features/*": "./dist/features/*.js",
+  });
+  expect(parsed).toEqual({
+    ".": { types: "./dist/index.d.ts", import: ["./dist/index.js", null] },
+    "./features/*": "./dist/features/*.js",
+  });
+  expect(() => Schema.decodeUnknownSync(PackageExportsSchema)({ ".": 42 })).toThrow();
 });
