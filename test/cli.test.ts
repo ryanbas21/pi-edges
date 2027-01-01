@@ -23,6 +23,44 @@ const runCheck = (severity: "warning" | "error") => {
   }
 };
 
+const unconfigured = () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-edges-init-"));
+  mkdirSync(join(cwd, "src"));
+  writeFileSync(join(cwd, "src/get.effects.ts"), "export const get = () => fetch('/x');");
+  writeFileSync(join(cwd, "src/pure.utilities.ts"), "export const log = () => console.warn('x');");
+  const executable = fileURLToPath(new URL("../dist/src/cli-main.js", import.meta.url));
+  const run = (args: string[]) => spawnSync(process.execPath, [executable, ...args], { cwd, encoding: "utf8" });
+  return { cwd, run, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
+};
+
+test("check without project config refuses with remediation instead of a green 0-rule verdict", () => {
+  const { run, cleanup } = unconfigured();
+  try {
+    const result = run(["check"]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("pi-edges init");
+    expect(result.stdout).not.toContain("0 new");
+  } finally {
+    cleanup();
+  }
+});
+
+test("init writes a reviewable config without a baseline, and check then uses it", () => {
+  const { run, cleanup } = unconfigured();
+  try {
+    const init = run(["init"]);
+    expect(init.status).toBe(0);
+    expect(init.stdout).toContain("Wrote .pi/edges.json");
+    expect(init.stdout).toContain("utilities-pure");
+    expect(init.stdout).toContain("No baseline was written");
+    const check = run(["check"]);
+    expect(check.stdout).toContain("utilities-pure");
+    expect(check.stdout).toContain("console");
+  } finally {
+    cleanup();
+  }
+});
+
 test("is discoverable as a Pi package", () => {
   expect(manifest.keywords).toContain("pi-package");
 });
@@ -33,6 +71,7 @@ test("exposes analyze, check, and baseline as Effect CLI subcommands", () => {
     "check",
     "baseline",
     "graph",
+    "init",
   ]);
 });
 

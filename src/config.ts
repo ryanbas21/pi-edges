@@ -32,12 +32,14 @@ export type BoundarySuppression = typeof BoundarySuppression.Type;
 
 export interface ProjectConfig {
   raw: string;
+  enabled: boolean;
   effects: ReadonlyArray<EffectRule>;
   boundaries: ReadonlyArray<BoundaryRule>;
   suppressions: ReadonlyArray<BoundarySuppression>;
 }
 
 const ConfigSchema = Schema.fromJsonString(Schema.Struct({
+  enabled: Schema.optionalKey(Schema.Boolean),
   effects: Schema.optionalKey(Schema.Array(Schema.Struct({
     module: Schema.String,
     imports: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -55,15 +57,72 @@ export const readProjectConfig = (cwd: string) =>
     const path = yield* Path.Path;
     const configPath = path.join(cwd, ".pi", "edges.json");
     const raw = (yield* fs.exists(configPath)) ? yield* fs.readFileString(configPath) : "";
-    if (!raw) return { raw, effects: [], boundaries: [], suppressions: [] } satisfies ProjectConfig;
+    if (!raw) return { raw, enabled: true, effects: [], boundaries: [], suppressions: [] } satisfies ProjectConfig;
     const decoded = yield* Schema.decodeUnknownEffect(ConfigSchema)(raw).pipe(
       Effect.tapError((error) => Effect.logWarning(`[pi-edges] invalid project config ${configPath}; using built-in effects and no boundary rules: ${String(error)}`)),
-      Effect.orElseSucceed(() => ({ effects: undefined, boundaries: undefined, suppressions: undefined })),
+      Effect.orElseSucceed(() => ({ enabled: undefined, effects: undefined, boundaries: undefined, suppressions: undefined })),
     );
     return {
       raw,
+      enabled: decoded.enabled ?? true,
       effects: decoded.effects ?? [],
       boundaries: decoded.boundaries ?? [],
       suppressions: decoded.suppressions ?? [],
     } satisfies ProjectConfig;
+  });
+
+const StateSchema = Schema.fromJsonString(Schema.Struct({
+  enabled: Schema.optionalKey(Schema.Boolean),
+  effects: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  boundaries: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+}));
+
+/** How configuration stands for this project: absent, explicitly off, empty, or with rules. */
+export type ConfigState = "missing" | "disabled" | "empty" | "configured";
+
+/**
+ * Classify the project's configuration state without interpreting the rules.
+ *
+ * An invalid file counts as configured: the human wrote something, so the
+ * first-use prompt must not overwrite it. `enabled: false` is the persisted
+ * "don't ask again" answer; deleting the file resets it.
+ *
+ * @param {string} cwd - The project root.
+ * @returns {Effect.Effect<ConfigState, never, FileSystem.FileSystem | Path.Path>} The configuration state.
+ * @category Config
+ * @since 0.5.0
+ */
+export const configState = (cwd: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = path.join(cwd, ".pi", "edges.json");
+    if (!(yield* fs.exists(file))) return "missing" satisfies ConfigState;
+    const decoded = yield* Schema.decodeUnknownEffect(StateSchema)(yield* fs.readFileString(file)).pipe(
+      Effect.orElseSucceed(() => ({ enabled: undefined, effects: undefined, boundaries: undefined })),
+    );
+    if (decoded.enabled === false) return "disabled" satisfies ConfigState;
+    return (decoded.boundaries?.length ?? 0) + (decoded.effects?.length ?? 0) > 0
+      ? "configured" satisfies ConfigState
+      : "empty" satisfies ConfigState;
+  });
+
+/**
+ * Record that this project does not want generated boundary configuration.
+ *
+ * @param {string} cwd - The project root.
+ * @returns {Effect.Effect<void, import("effect").PlatformError.PlatformError, FileSystem.FileSystem | Path.Path>} Completion of the write.
+ * @category Config
+ * @since 0.5.0
+ */
+export const disableProjectConfig = (cwd: string) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = path.join(cwd, ".pi");
+    if (!(yield* fs.exists(directory))) yield* fs.makeDirectory(directory);
+    yield* fs.writeFileString(
+      path.join(directory, "edges.json"),
+      `${JSON.stringify({ enabled: false, boundaries: [], effects: [] }, null, 2)}\n`,
+    );
   });

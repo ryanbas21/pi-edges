@@ -1,5 +1,5 @@
 // Shell: the index -> link -> check pipeline shared by the Pi extension and the CLI.
-import { Context, Effect, Layer, Path } from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { makeCache } from "./cache.js";
 import { attempt } from "./errors.js";
@@ -7,6 +7,7 @@ import { readProjectConfig } from "./config.js";
 import { linkDetailed } from "./link.js";
 import { applySuppressions, checkBoundaries } from "./policy.js";
 import { loadProject, refreshProject, type Snapshot } from "./project.js";
+import { inferConfig, writeInferredConfig } from "./init.js";
 
 export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgeProject", {
   make: Effect.gen(function*() {
@@ -52,7 +53,21 @@ export class EdgeProject extends Context.Service<EdgeProject>()("pi-edges/EdgePr
       return baseline.entries.length;
     });
 
-    return { index, refresh, link, check, acceptBaseline };
+    /** Scan the project's own conventions and write a reviewable starting config. */
+    const init = Effect.fn("EdgeProject.init")(function*(cwd: string) {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const snapshot = yield* index(cwd);
+      const files = [...snapshot.files.keys()];
+      const texts = yield* Effect.forEach(files, (file) =>
+        fs.readFileString(file).pipe(
+          Effect.map((text) => [path.relative(cwd, file).replace(/\\/g, "/"), text] as const),
+          Effect.orElseSucceed(() => [path.relative(cwd, file), ""] as const),
+        ), { concurrency: 8 });
+      return yield* writeInferredConfig(cwd, inferConfig(Object.fromEntries(texts)));
+    });
+
+    return { index, refresh, link, check, acceptBaseline, init };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);

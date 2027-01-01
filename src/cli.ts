@@ -3,6 +3,8 @@ import { Argument, Command } from "effect/cli";
 import { report } from "./core.js";
 import { toFinding } from "./edge.js";
 import { toMermaid } from "./diagram.js";
+import { configState } from "./config.js";
+import { AnalysisError } from "./errors.js";
 import { formatBoundaryViolations } from "./policy.js";
 import { EdgeProject } from "./service.js";
 
@@ -35,6 +37,19 @@ const analyze = Command.make(
 const check = Command.make("check", {}, () =>
   Effect.gen(function*() {
     const { cwd, project, snapshot } = yield* indexed;
+    const state = yield* configState(cwd);
+    if (state === "missing" || state === "empty") {
+      return yield* new AnalysisError({
+        operation: "check",
+        cause: state === "missing"
+          ? "no project config; run `pi-edges init` to infer starting boundary rules. A 0-rule check proves nothing."
+          : "no boundary rules in .pi/edges.json; add rules or run `pi-edges check` after deleting the file and re-running `pi-edges init`. A 0-rule check proves nothing.",
+      });
+    }
+    if (state === "disabled") {
+      yield* Console.log("pi-edges boundaries are disabled for this project (.pi/edges.json has \"enabled\": false).");
+      return;
+    }
     const result = yield* project.check(cwd, snapshot);
     yield* Console.log(formatBoundaryViolations(
       result.newViolations,
@@ -65,7 +80,18 @@ const graph = Command.make("graph", {}, () =>
   }),
 ).pipe(Command.withDescription("Export a Mermaid call/effect graph"));
 
+const init = Command.make("init", {}, () =>
+  Effect.gen(function*() {
+    const { cwd, project } = yield* indexed;
+    if ((yield* configState(cwd)) !== "missing") {
+      yield* Console.log(".pi/edges.json already exists; not overwriting it. Delete it to re-infer.");
+      return;
+    }
+    yield* Console.log(yield* project.init(cwd));
+  }),
+).pipe(Command.withDescription("Generate .pi/edges.json from detected conventions; seeds no baseline"));
+
 export const cliCommand = Command.make("pi-edges").pipe(
   Command.withDescription("Inspect effects and enforce architecture boundaries"),
-  Command.withSubcommands([analyze, check, baseline, graph]),
+  Command.withSubcommands([analyze, check, baseline, graph, init]),
 );
