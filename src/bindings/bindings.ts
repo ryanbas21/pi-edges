@@ -2,7 +2,7 @@ import ts from "typescript";
 import { Schema } from "effect";
 import type { EffectCategory } from "../effects/edge.js";
 
-const NonEmptyIdentity = Schema.String.pipe(Schema.filter((value) => value.length > 0, { message: () => "Expected a non-empty identity" }));
+const NonEmptyIdentity = Schema.String.check(Schema.isNonEmpty());
 
 export const BindingNameSchema = NonEmptyIdentity.pipe(Schema.brand("BindingName"));
 export type BindingName = typeof BindingNameSchema.Type;
