@@ -20,13 +20,14 @@ export const namedImports = (file: ts.SourceFile): Import[] =>
     if (clause?.phaseModifier === ts.SyntaxKind.TypeKeyword) return [];
     const bindings = clause?.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) return [];
+    const specifier = statement.moduleSpecifier.text;
     return bindings.elements
       .filter((element) => !element.isTypeOnly)
       .map((element) => ({
         _tag: "NamedImport" as const,
         local: element.name.text,
         imported: (element.propertyName ?? element.name).text,
-        specifier: statement.moduleSpecifier.text,
+        specifier,
       }));
   });
 
