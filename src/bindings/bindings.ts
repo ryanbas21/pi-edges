@@ -1,10 +1,26 @@
 import ts from "typescript";
+import { Schema } from "effect";
 import type { EffectCategory } from "../effects/edge.js";
 
-export type BindingName = string & { readonly __brand: "BindingName" };
-export type ModuleSpecifier = string & { readonly __brand: "ModuleSpecifier" };
-export const asBindingName = (value: string): BindingName => value as BindingName;
-export const asModuleSpecifier = (value: string): ModuleSpecifier => value as ModuleSpecifier;
+export const BindingNameSchema = Schema.String.pipe(
+  Schema.filter((value) => value.length > 0),
+  Schema.brand("BindingName"),
+);
+export type BindingName = typeof BindingNameSchema.Type;
+
+export const ModuleSpecifierSchema = Schema.String.pipe(
+  Schema.filter((value) => value.length > 0),
+  Schema.brand("ModuleSpecifier"),
+);
+export type ModuleSpecifier = typeof ModuleSpecifierSchema.Type;
+
+const decodeBindingName = Schema.decodeUnknownSync(BindingNameSchema);
+const decodeModuleSpecifier = Schema.decodeUnknownSync(ModuleSpecifierSchema);
+
+/** Parse a non-empty binding name at a trusted syntax boundary. */
+export const asBindingName = (value: string): BindingName => decodeBindingName(value);
+/** Parse a non-empty module specifier at a trusted syntax boundary. */
+export const asModuleSpecifier = (value: string): ModuleSpecifier => decodeModuleSpecifier(value);
 
 export type Source<A = EffectCategory> = (expression: ts.Expression) => A | undefined;
 
