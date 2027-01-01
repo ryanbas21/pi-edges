@@ -117,6 +117,20 @@ export const detectPrimitives = (file: string, source: string): ReadonlyArray<De
     a.category.localeCompare(b.category) || a.line - b.line || a.primitive.localeCompare(b.primitive));
 };
 
+// A detected wrapper can still be summarized for diagnostics, but init does not
+// persist project-file rules: those functions are analyzed and linked directly.
+export const inferEffects = (sources: Readonly<Record<string, string>>): ReadonlyArray<InferredEffect> =>
+  Object.entries(sources).filter(([file]) => !isTestFile(file)).flatMap(([file, source]): InferredEffect[] => {
+    const detected = detectPrimitives(file, source);
+    const categories = new Set(detected.map((fact) => fact.category));
+    const shell = stripped(file).match(/\.(effects|https?|storage)$/);
+    if (categories.size === 0 && shell) {
+      const category = shell[1] === "storage" ? "storage" : shell[1] === "effects" ? undefined : "network";
+      if (category) categories.add(category);
+    }
+    return [...categories].map((category) => ({ module: file, category }));
+  }).toSorted((a, b) => a.module.localeCompare(b.module) || a.category.localeCompare(b.category));
+
 /**
  * Infer boundary rules from filename conventions. Project-local effects are
  * resolved by the analyzer's call graph rather than generated registry entries.
