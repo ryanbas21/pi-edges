@@ -1,31 +1,33 @@
 import ts from "typescript";
-import { asBindingName, asModuleSpecifier, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
+import { Schema } from "effect";
+import { asBindingName, asModuleSpecifier, BindingNameSchema, ModuleSpecifierSchema, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
 import { effectMember, effectModules, isPathService, serviceCategory, type EffectModules } from "../effects/effect-library.js";
 import { taint } from "../graph/graph.js";
-import { functionId, type Category, type Direct, type EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
+import { functionId, type Category, type Direct, EffectCategory, type Edge, type Finding, toFinding, type Unresolved, unresolved } from "../effects/edge.js";
 import { type Export, type Import, namedExports, namedImports } from "../modules/modules.js";
 import { effectImports, isPure, rootName } from "../effects/pure.js";
 
 export * from "../effects/edge.js";
 
-export interface EffectRule {
-  readonly module: ModuleSpecifier;
-  readonly imports?: ReadonlyArray<BindingName>;
-  readonly category: EffectCategory;
-}
-
-export interface EffectRuleInput {
-  readonly module: string;
-  readonly imports?: ReadonlyArray<string>;
-  readonly category: EffectCategory;
-}
-
-/** Decode user/config rule strings once before syntax analysis. */
-export const effectRule = ({ module, imports, category }: EffectRuleInput): EffectRule => ({
-  module: asModuleSpecifier(module),
-  ...(imports === undefined ? {} : { imports: imports.map(asBindingName) }),
-  category,
+export const EffectRuleInputSchema = Schema.Struct({
+  module: Schema.String,
+  imports: Schema.optionalKey(Schema.Array(Schema.String)),
+  category: Schema.Literals(EffectCategory),
 });
+export type EffectRuleInput = typeof EffectRuleInputSchema.Type;
+
+export const EffectRuleSchema = Schema.Struct({
+  module: ModuleSpecifierSchema,
+  imports: Schema.optionalKey(Schema.Array(BindingNameSchema)),
+  category: Schema.Literals(EffectCategory),
+});
+export type EffectRule = typeof EffectRuleSchema.Type;
+
+const decodeEffectRule = Schema.decodeUnknownSync(EffectRuleSchema);
+
+/** Parse raw registry values into branded rule identities exactly once. */
+export const effectRule = (input: EffectRuleInput | EffectRule): EffectRule =>
+  decodeEffectRule(input);
 
 // How a name must be used to count: call `x()`, member `a.b`, any `root.*`,
 // argument-less `new X()`, or anything imported from a module.

@@ -1,7 +1,8 @@
 import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
-import { effectRule, type EffectRule } from "../analysis/core.js";
+import { effectRule, EffectRuleInputSchema, EffectRuleSchema } from "../analysis/core.js";
 import { AnalysisError } from "./errors.js";
-import { Category, EffectCategory } from "../effects/edge.js";
+import { Category } from "../effects/edge.js";
+import { BindingNameSchema, ModuleSpecifierSchema } from "../bindings/bindings.js";
 import { glob } from "./glob.js";
 
 /** A glob is compiled at the input boundary; consumers never handle unchecked patterns. */
@@ -49,29 +50,29 @@ const NormalizedBoundarySuppression = Schema.Struct({
 
 const ConfigDocument = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
-  effects: Schema.optionalKey(Schema.Array(Schema.Struct({
-    module: Schema.String,
-    imports: Schema.optionalKey(Schema.Array(Schema.String)),
-    category: Schema.Literals(EffectCategory),
-  }))),
+  effects: Schema.optionalKey(Schema.Array(EffectRuleInputSchema)),
   boundaries: Schema.optionalKey(Schema.Array(BoundaryRule)),
   suppressions: Schema.optionalKey(Schema.Array(BoundarySuppression)),
 });
 const ConfigJson = Schema.fromJsonString(ConfigDocument);
 
-export type ProjectConfig = Readonly<{
-  enabled: boolean;
-  effects: ReadonlyArray<EffectRule>;
-  boundaries: ReadonlyArray<BoundaryRule>;
-  suppressions: ReadonlyArray<BoundarySuppression>;
-}>;
-
-const defaults = (decoded: typeof ConfigDocument.Type): ProjectConfig => ({
-  enabled: decoded.enabled ?? true,
-  effects: (decoded.effects ?? []).map(effectRule),
-  boundaries: decoded.boundaries ?? [],
-  suppressions: decoded.suppressions ?? [],
+export const ProjectConfigSchema = Schema.Struct({
+  enabled: Schema.Boolean,
+  effects: Schema.Array(EffectRuleSchema),
+  boundaries: Schema.Array(NormalizedBoundaryRule),
+  suppressions: Schema.Array(NormalizedBoundarySuppression),
 });
+export type ProjectConfig = typeof ProjectConfigSchema.Type;
+
+const decodeProjectConfig = Schema.decodeUnknownSync(ProjectConfigSchema);
+
+const defaults = (decoded: typeof ConfigDocument.Type): ProjectConfig =>
+  decodeProjectConfig({
+    enabled: decoded.enabled ?? true,
+    effects: (decoded.effects ?? []).map(effectRule),
+    boundaries: decoded.boundaries ?? [],
+    suppressions: decoded.suppressions ?? [],
+  });
 
 /**
  * Read and decode the project file once. Absence is represented as undefined;
