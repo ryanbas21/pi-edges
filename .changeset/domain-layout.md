@@ -2,4 +2,4 @@
 "pi-edges": patch
 ---
 
-Reorganize implementation modules by domain while preserving compatibility entry points.
+Organize implementation modules by named concepts while preserving compatibility entry points.
