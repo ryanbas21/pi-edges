@@ -143,7 +143,7 @@ export const inferEffects = (sources: Readonly<Record<string, string>>): Readonl
  * @returns {InferredConfig} The candidate project configuration.
  * @example
  * inferConfig({ "src/get.effects.ts": "export const get = () => fetch('/x')" })
- * // { enabled: true, effects: [{ module: "src/get.effects.ts", category: "network" }], ... }
+ * // { enabled: true, effects: [], ... }
  * @category Init
  * @since 0.5.0
  */
