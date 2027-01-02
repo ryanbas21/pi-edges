@@ -37,7 +37,7 @@
     "build": "tsc",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "prepare": "tsc --noCheck"
+    "prepare": "node -e \"require('fs').existsSync('src')&&require('child_process').execSync('tsc --noCheck',{stdio:'inherit'})\""
   },
   "dependencies": {
     "@effect/platform-node": "4.2.1",

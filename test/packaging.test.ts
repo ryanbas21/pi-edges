@@ -23,7 +23,7 @@ describe("packaging", () => {
 
   // npm tarballs carry only dist; git installs build it through `prepare`.
   it("points pi at built files", () => {
-    expect(manifest.scripts.prepare).toBe("tsc --noCheck");
+    expect(manifest.scripts.prepare).toContain("tsc --noCheck");
     for (const path of manifest.pi.extensions) expect(existsSync(path)).toBe(true);
   });
 });
