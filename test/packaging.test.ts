@@ -21,8 +21,9 @@ describe("packaging", () => {
     expect(manifest.dependencies["@effect/platform-node"]).toBe(manifest.dependencies.effect);
   });
 
-  // git installs never run a build.
-  it("points pi at files that exist in a fresh clone", () => {
+  // npm tarballs carry only dist; git installs build it through `prepare`.
+  it("points pi at built files", () => {
+    expect(manifest.scripts.prepare).toBe("tsc --noCheck");
     for (const path of manifest.pi.extensions) expect(existsSync(path)).toBe(true);
   });
 });

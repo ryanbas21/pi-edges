@@ -22,16 +22,12 @@
     "url": "https://github.com/ryanbas21/pi-edges/"
   },
   "files": [
-    "dist",
-    "src",
-    "!dist/*.test.ts",
-    "!dist/.tsbuildinfo",
-    "!dist/test/*"
+    "dist/src"
   ],
   "exports": "./dist/src/index.js",
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./dist/src/index.js"
     ],
     "skills": [
       "./skills"
@@ -40,7 +36,8 @@
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepare": "tsc --noCheck"
   },
   "dependencies": {
     "@effect/platform-node": "4.2.1",

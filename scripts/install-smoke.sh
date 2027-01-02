@@ -39,7 +39,7 @@ echo '{"private":true}' > package.json
 "${install[@]}" "$work"/pi-edges-*.tgz
 check npm "$work/consumer/node_modules/pi-edges"
 
-# git: a fresh clone of HEAD, with no build step.
+# git: a fresh clone of HEAD; `prepare` builds dist during install.
 git clone -q "$repo" "$work/clone"
 cd "$work/clone"
 "${install[@]}"
