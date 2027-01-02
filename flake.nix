@@ -92,7 +92,7 @@
             src = dependencySrc;
             inherit pnpm;
             fetcherVersion = 5;
-            hash = "";
+            hash = "sha256-99eBW3bqC+EW8qH192m3jU3tmdlZwol3bzdYWJlbITM=";
           };
 
           commonBuildInputs = [
