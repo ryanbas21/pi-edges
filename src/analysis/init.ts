@@ -1,6 +1,8 @@
 // Pure: infer a starting .pi/edges.json from the project's own sources.
 // Inferred rules are candidates for review, never a baseline and never a verdict.
-import { Effect, FileSystem, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import ts from "typescript";
 import type { EffectCategory } from "../edge.js";
 

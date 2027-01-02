@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { EffectCategory } from "../effects/edge.js";
 
 const NonEmptyIdentity = Schema.String.check(Schema.isNonEmpty());

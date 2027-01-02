@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
-import { Command } from "effect/cli";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Command from "effect/cli/Command";
 import manifest from "../package.json" with { type: "json" };
 import { cliCommand } from "./cli.js";
 import { loggerLayer } from "./logger.js";

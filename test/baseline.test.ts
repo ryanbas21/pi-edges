@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { BoundaryBaselineSchema, compareBaseline, createBaseline } from "../src/baseline.js";
 import type { BoundaryViolation } from "../src/policy.js";

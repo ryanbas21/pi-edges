@@ -1,5 +1,6 @@
 // Failures are values: synchronous code that may throw is lifted into a typed Effect error.
-import { Data, Effect } from "effect";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
 
 export class AnalysisError extends Data.TaggedError("AnalysisError")<{ operation: string; cause: unknown }> {
   override get message() {

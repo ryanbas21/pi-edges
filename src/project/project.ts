@@ -1,6 +1,12 @@
 // Shell: find the source files under a directory and load their facts.
-import { Data, Effect, FileSystem, Path, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type { Facts } from "../analysis/core.js";
 import { PackageManifestSchema, PackageSchema, type Package } from "./workspace.js";
 

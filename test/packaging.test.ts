@@ -27,3 +27,12 @@ describe("packaging", () => {
     for (const path of manifest.pi.extensions) expect(existsSync(path)).toBe(true);
   });
 });
+
+describe("effect imports", () => {
+  // A barrel import makes Node evaluate every module it re-exports.
+  it("imports each Effect module directly", () => {
+    for (const file of sourceFiles("src")) {
+      expect(readFileSync(file, "utf8")).not.toMatch(/^import [^;]*from ["']effect(\/(cli|process|crypto|persistence))?["']/m);
+    }
+  });
+});

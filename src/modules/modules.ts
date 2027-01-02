@@ -1,5 +1,5 @@
 // Parse TypeScript module syntax into schema-backed semantic module facts.
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import ts from "typescript";
 import { BindingNameSchema, ModuleSpecifierSchema } from "../bindings/bindings.js";
 import { FunctionNameSchema } from "../effects/edge.js";

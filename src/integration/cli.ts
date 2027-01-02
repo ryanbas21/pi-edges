@@ -1,5 +1,8 @@
-import { Console, Effect, Path } from "effect";
-import { Argument, Command } from "effect/cli";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
 import { report } from "../analysis/core.js";
 import { toFinding } from "../effects/edge.js";
 import { toMermaid } from "../presentation/diagram.js";

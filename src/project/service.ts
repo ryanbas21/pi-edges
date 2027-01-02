@@ -1,5 +1,9 @@
 // Shell: the index -> link -> check pipeline shared by the Pi extension and the CLI.
-import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import { compareBaseline, createBaseline, readBaseline, writeBaseline } from "./baseline.js";
 import { makeCache } from "./cache.js";
 import { attempt } from "./errors.js";

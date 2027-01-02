@@ -1,5 +1,7 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { Effect, FileSystem, Layer } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import { expect, test } from "vitest";
 import { makeCache } from "../src/cache.js";
 import { analyze, edgesOf } from "../src/core.js";
