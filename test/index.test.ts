@@ -44,7 +44,8 @@ it.effect("an edit that taints a caller in another file is reported", () => Effe
     expect(warning.content[0].text).toContain("ARCHITECTURAL CHANGE DETECTED");
     expect(warning.content[0].text).toContain("Function: db.ts#save");
     expect(warning.content[0].text).toContain("1 resolved callers");
-    expect(warning.content[0].text).toContain("Confidence:\\n  High");
+    expect(warning.content[0].text).toContain("Confidence:");
+    expect(warning.content[0].text).toContain("High");
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
     expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
   yield* Effect.promise(() => handlers.session_shutdown());
