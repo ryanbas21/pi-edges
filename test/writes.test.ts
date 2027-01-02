@@ -8,6 +8,8 @@ test.each([
   ["closure state", "export const make = () => { let n = 0; return () => n++ }"],
   ["a parameter's property", "export const f = (u: any) => { u.name = 'x' }"],
   ["a parameter's array", "export const f = (xs: number[]) => xs.sort()"],
+  ["an aliased parameter's array", "export const f = (xs: number[]) => { const alias = xs; alias.push(1) }"],
+  ["an aliased parameter's map", "export const f = (values: Map<string, number>) => { const alias = values; alias.set('x', 1) }"],
   ["a module map", "const seen = new Map(); export const f = (k: string) => seen.set(k, 1)"],
   ["this", "export class C { n = 0; f() { this.n += 1 } }"],
   ["Object.assign", "export const f = (u: object) => Object.assign(u, { a: 1 })"],
