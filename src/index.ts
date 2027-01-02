@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { newEdges, report } from "./core.js";
-import { Category, type Edge, toFinding } from "./edge.js";
+import { Category, type Edge, type Unresolved, toFinding } from "./edge.js";
 import { ACTIONS, parseEdgesCommand } from "./command.js";
 import { parseMutation } from "./mutation.js";
 import { traceEffects } from "./trace.js";
@@ -27,6 +27,7 @@ import { configState, disableProjectConfig } from "./config.js";
 import { formatAdvisoryEffects } from "./advisory.js";
 import { INIT_CHOICES, INIT_PROMPT, unconfiguredMessage } from "./onboarding.js";
 import { loggerLayer } from "./logger.js";
+import { explainUnresolvedCall, explainUnresolvedImport } from "./presentation/unresolved.js";
 
 const Params = Schema.Struct({
   paths: Schema.Array(Schema.String).annotate({ description: "Files to analyze" }),
@@ -393,10 +394,17 @@ export default function(pi: ExtensionAPI) {
         const requested = paths.map((file) => ({ file, absolute: path.resolve(ctx.cwd, file) }));
         const analyzed = requested.filter(({ absolute }) => snapshot.files.has(absolute));
         const unavailable = requested.filter(({ absolute }) => !snapshot.files.has(absolute));
-        const unresolvedCalls = [...graph].flatMap(([file, edges]) =>
-          edges.filter((edge) => edge._tag === "Unresolved").map((edge) => ({ file, fn: edge.fn, callee: edge.callee, line: edge.line })),
-        );
         const unresolvedImports = linked.importResolutions.filter((resolution) => resolution._tag !== "Resolved");
+        const importedSites = new Set(unresolvedImports.map((item) =>
+          JSON.stringify([item.from.file, item.from.fn, item.line, item.callee]),
+        ));
+        // Imported unresolved calls have a richer resolution outcome below; keep
+        // the generic call list for other unresolved sites without duplicating them.
+        const unresolvedCalls = [...graph].flatMap(([file, edges]) =>
+          edges.filter((edge): edge is Unresolved => edge._tag === "Unresolved" &&
+            !importedSites.has(JSON.stringify([file, edge.fn, edge.line, edge.callee])))
+            .map((edge) => ({ file, fn: edge.fn, callee: edge.callee, line: edge.line })),
+        );
         const completeness = unresolvedCalls.length || unresolvedImports.length || unavailable.length
           ? "Partial — unresolved calls/imports or unavailable requested files may hide additional relationships."
           : "No unresolved calls/imports in the indexed project snapshot.";
@@ -410,12 +418,28 @@ export default function(pi: ExtensionAPI) {
           "  Static analysis cannot guarantee discovery of dynamic or reflective calls.",
         ];
         const unresolvedDetails = [
-          ...(unresolvedCalls.length ? ["Unresolved call sites:", ...unresolvedCalls.slice(0, 30).map((item) =>
-            `  ${path.relative(ctx.cwd, item.file)}#${item.fn}:${item.line} -> ${item.callee}()`,
-          )] : []),
-          ...(unresolvedImports.length ? ["Unresolved imported calls:", ...unresolvedImports.slice(0, 30).map((item) =>
-            `  ${path.relative(ctx.cwd, item.from.file)}#${item.from.fn}:${item.line} -> ${item.local} from "${item.specifier}" [${item._tag}]`,
-          )] : []),
+          ...(unresolvedCalls.length ? [
+            "Unresolved call sites:",
+            ...unresolvedCalls.slice(0, 30).flatMap((item) => {
+              const explanation = explainUnresolvedCall();
+              return [
+                `  ${path.relative(ctx.cwd, item.file)}#${item.fn}:${item.line} -> ${item.callee}()`,
+                `    Reason: ${explanation.reason}`,
+                `    Next: ${explanation.nextStep}`,
+              ];
+            }),
+          ] : []),
+          ...(unresolvedImports.length ? [
+            "Unresolved imported calls:",
+            ...unresolvedImports.slice(0, 30).flatMap((item) => {
+              const explanation = explainUnresolvedImport(item);
+              return [
+                `  ${path.relative(ctx.cwd, item.from.file)}#${item.from.fn}:${item.line} -> ${item.callee} from "${item.specifier}" [${item._tag}]`,
+                `    Reason: ${explanation.reason}`,
+                `    Next: ${explanation.nextStep}`,
+              ];
+            }),
+          ] : []),
           ...(unresolvedCalls.length > 30 || unresolvedImports.length > 30 ? ["  ... additional unresolved entries omitted"] : []),
         ];
 
