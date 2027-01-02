@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "vitest";
+import { expect, it, test } from "@effect/vitest";
 import extension from "../src/index.js";
 
 test("shell warns on a new effect and serves find_edges", async () => {
@@ -24,15 +24,14 @@ test("shell warns on a new effect and serves find_edges", async () => {
   } });
   expect(widgets[0]?.join(" ")).toContain("pi-edges project overview");
   expect(widgets[0]?.join(" ")).toContain("Source files:");
-  await handlers.session_shutdown();
+  yield* Effect.promise(() => handlers.session_shutdown());
 }, 15_000);
 
-test("an edit that taints a caller in another file is reported", async () => {
+it.effect("an edit that taints a caller in another file is reported", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
   const tools: Record<string, any> = {};
   extension({ on: (n: string, h: any) => (handlers[n] = h), registerTool: (t: any) => (tools[t.name] = t), registerCommand: () => undefined } as any);
   const tool = tools.find_edges;
-  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/db.ts`, "export const save = () => 1;");
@@ -45,14 +44,13 @@ test("an edit that taints a caller in another file is reported", async () => {
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
     expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
   });
-  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
-  await handlers.session_shutdown();
+  }).pipe(Effect.provide(NodeServices.layer)));
+  yield* Effect.promise(() => handlers.session_shutdown());
 });
 
-test("watches shell mutations, including newly-created files after a failed command", async () => {
+it.effect("watches shell mutations, including newly-created files after a failed command", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
   extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined, registerCommand: () => undefined } as any);
-  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     const call = { toolCallId: "shell-1", toolName: "bash", input: { command: "cat file && generate-file" }, content: [] };
@@ -64,13 +62,12 @@ test("watches shell mutations, including newly-created files after a failed comm
     handlers.tool_execution_end({ toolCallId: "shell-1" });
     yield* Effect.promise(() => handlers.session_shutdown());
   });
-  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+  }).pipe(Effect.provide(NodeServices.layer)));
 });
 
-test("cleans baselines when a tool ends without a tool_result", async () => {
+it.effect("cleans baselines when a tool ends without a tool_result", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
   extension({ on: (name: string, handler: any) => (handlers[name] = handler), registerTool: () => undefined, registerCommand: () => undefined } as any);
-  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     const call = { toolCallId: "blocked-1", toolName: "write", input: { path: "later.ts" }, content: [] };
@@ -80,10 +77,10 @@ test("cleans baselines when a tool ends without a tool_result", async () => {
     expect(yield* Effect.promise(() => handlers.tool_result({ ...call, isError: false }, { cwd }))).toBeUndefined();
     yield* Effect.promise(() => handlers.session_shutdown());
   });
-  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+  }).pipe(Effect.provide(NodeServices.layer)));
 });
 
-test("edges command supports file lookup and refresh", async () => {
+it.effect("edges command supports file lookup and refresh", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
   const commands: Record<string, any> = {};
   extension({
@@ -91,7 +88,6 @@ test("edges command supports file lookup and refresh", async () => {
     registerTool: () => undefined,
     registerCommand: (name: string, command: any) => (commands[name] = command),
   } as any);
-  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/service.ts`, "export const load = () => fetch('/api');");
@@ -104,11 +100,11 @@ test("edges command supports file lookup and refresh", async () => {
     yield* Effect.promise(() => commands.edges.handler("refresh", ctx));
     expect(widgets[1]?.join(" ")).toContain("Indexed 1 source files");
   });
-  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
-  await handlers.session_shutdown();
+  }).pipe(Effect.provide(NodeServices.layer)));
+  yield* Effect.promise(() => handlers.session_shutdown());
 });
 
-test("trace_effect tool explains cross-file call paths", async () => {
+it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
   const tools: Record<string, any> = {};
   extension({
@@ -116,7 +112,6 @@ test("trace_effect tool explains cross-file call paths", async () => {
     registerTool: (tool: any) => (tools[tool.name] = tool),
     registerCommand: () => undefined,
   } as any);
-  const program = Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const cwd = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(`${cwd}/db.ts`, "export const save = () => fetch('/api');");
@@ -130,6 +125,6 @@ test("trace_effect tool explains cross-file call paths", async () => {
     expect(result.content[0].text).toContain("fetch:1");
     expect(result.details.traces).toHaveLength(1);
   });
-  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
-  await handlers.session_shutdown();
+  }).pipe(Effect.provide(NodeServices.layer)));
+  yield* Effect.promise(() => handlers.session_shutdown());
 });
