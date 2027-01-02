@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { Effect, FileSystem, Layer } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { inferConfig, renderInitSummary, writeInferredConfig } from "../src/init.js";
 import { EdgeProject } from "../src/service.js";

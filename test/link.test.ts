@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { analyze } from "../src/core.js";
 import { link } from "../src/link.js";

@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { asBindingName, asModuleSpecifier, BindingNameSchema, ModuleSpecifierSchema, boundValue, loadedModule, resolveBinding, type BindingName, type ModuleSpecifier, type Source } from "../bindings/bindings.js";
 import { effectModules, isDeferred, isDeferringCall, runImports, runMember, runtimeSource, type EffectModules } from "../effects/effect-library.js";
 import { taint } from "../graph/graph.js";

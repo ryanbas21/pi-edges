@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { FactsSchema, analyze } from "../src/analysis/core.js";
 

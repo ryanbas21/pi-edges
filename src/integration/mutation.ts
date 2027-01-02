@@ -1,5 +1,8 @@
 // What could a tool call have changed? Parsed once from its untyped input.
-import { Data, Match, Option, Schema } from "effect";
+import * as Data from "effect/Data";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { asFilePath, type FilePath } from "../effects/edge.js";
 
 export type Mutation = Data.TaggedEnum<{

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 export interface PackageExportsMap { readonly [key: string]: PackageExports }
 export type PackageExports = string | null | ReadonlyArray<PackageExports> | PackageExportsMap;

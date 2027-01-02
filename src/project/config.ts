@@ -1,4 +1,8 @@
-import { Effect, FileSystem, Path, Schema, SchemaTransformation } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { effectRule, EffectRuleInputSchema, EffectRuleSchema } from "../analysis/core.js";
 import { AnalysisError } from "./errors.js";
 import { Category } from "../effects/edge.js";

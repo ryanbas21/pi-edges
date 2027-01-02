@@ -1,8 +1,13 @@
 // Per-file graph facts, held in memory and on disk, keyed by content hash.
-import { Effect, FileSystem, MutableHashMap, Option, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import type { BadArgument, PlatformError } from "effect/PlatformError";
-import { Digest } from "effect/crypto";
-import { KeyValueStore } from "effect/persistence";
+import * as Digest from "effect/crypto/Digest";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import ts from "typescript";
 import { analyze, FactsSchema, type Facts } from "../analysis/core.js";
 import { readProjectConfig, type ProjectConfig } from "./config.js";

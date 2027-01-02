@@ -1,6 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
-import { Effect, FileSystem } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import extension from "../src/index.js";
 

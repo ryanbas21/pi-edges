@@ -1,5 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
-import { Effect, FileSystem, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { ProjectConfigSchema, configState, disableProjectConfig, readProjectConfig } from "../src/config.js";
 

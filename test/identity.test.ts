@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
 import { BindingNameSchema, ModuleSpecifierSchema } from "../src/bindings/bindings.js";
 import { FilePathSchema, FunctionDesignIdSchema, FunctionNameSchema } from "../src/effects/edge.js";

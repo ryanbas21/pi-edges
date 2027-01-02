@@ -1,4 +1,6 @@
-import { Array as Arr, Order, Result } from "effect";
+import * as Arr from "effect/Array";
+import * as Order from "effect/Order";
+import * as Result from "effect/Result";
 import { type Category, type Confidence, type Edge, toFinding } from "../effects/edge.js";
 import type { BoundaryRule, BoundarySuppression } from "../project/config.js";
 
