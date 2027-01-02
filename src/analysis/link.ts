@@ -97,6 +97,7 @@ const resolveModule = (
 
 export interface LinkedProject {
   readonly edges: ReadonlyMap<string, ReadonlyArray<Edge>>;
+  readonly functions: ReadonlyArray<FunctionId>;
   readonly calls: ReadonlyArray<Call>;
   readonly importResolutions: ReadonlyArray<ImportResolution>;
 }
@@ -165,7 +166,10 @@ export const linkDetailed = (
     edges.filter(inheritable).map((edge) => ({ at: id(file, edge.fn), category: edge.category })),
   );
   for (const { file, edge } of taint(known, calls)) result.get(file)?.push(edge);
-  return { edges: result, calls, importResolutions };
+  const functions = [...project].flatMap(([file, facts]) =>
+    facts.functions.map((fn) => id(file, fn)),
+  );
+  return { edges: result, functions, calls, importResolutions };
 };
 
 export const link = (
