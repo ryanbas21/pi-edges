@@ -18,9 +18,14 @@ test("dependency-injected database repository fixture keeps unknown behavior exp
   const service = linked.edges.get(path.join(root, "src/user-service.ts")) ?? [];
   expect(service.some((edge) => edge._tag === "Unresolved" && edge.category === "unknown")).toBe(true);
 
-  // The handler invokes the service factory; createHandler is a declaration, not a call site.
-  const handler = linked.edges.get(path.join(root, "src/handler.ts")) ?? [];
-  expect(handler.some((edge) => edge._tag === "Call" && edge.target.fn === "createUserService")).toBe(true);
+  // Ordinary cross-file calls are recorded as import resolutions, not effect edges.
+  expect(linked.importResolutions.some((resolution) =>
+    resolution._tag === "Resolved" &&
+    resolution.from.file === path.join(root, "src/handler.ts") &&
+    resolution.from.fn === "createHandler" &&
+    resolution.target.file === path.join(root, "src/user-service.ts") &&
+    resolution.target.fn === "createUserService"
+  )).toBe(true);
 
   const repository = facts.get(path.join(root, "src/user-repository.ts"))!;
   expect(repository.edges).toEqual([]);
