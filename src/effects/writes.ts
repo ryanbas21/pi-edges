@@ -31,14 +31,25 @@ const declarationOf = (name: ts.Identifier): ts.Node | undefined => {
 };
 
 /** The built-in type of an identifier, only when an annotation or literal says so. */
-export const receiverKind = (receiver: ts.Expression): ReceiverKind | undefined => {
+const receiverKindOf = (receiver: ts.Expression, seen: Set<ts.Node>): ReceiverKind | undefined => {
   if (!ts.isIdentifier(receiver)) return kindOfValue(receiver);
   const declaration = declarationOf(receiver);
-  if (!declaration || !(ts.isVariableDeclaration(declaration) || ts.isParameter(declaration)) ||
+  if (!declaration || seen.has(declaration) ||
+    !(ts.isVariableDeclaration(declaration) || ts.isParameter(declaration)) ||
     !ts.isIdentifier(declaration.name)) return undefined;
-  if (declaration.type) return kindOfType(declaration.type);
-  return declaration.initializer && kindOfValue(declaration.initializer);
+  seen.add(declaration);
+  if (declaration.type) {
+    const annotated = kindOfType(declaration.type);
+    if (annotated) return annotated;
+  }
+  const initializer = declaration.initializer;
+  if (!initializer) return undefined;
+  return kindOfValue(initializer) ?? receiverKindOf(initializer, seen);
 };
+
+/** The built-in type of an identifier, following simple local aliases. */
+export const receiverKind = (receiver: ts.Expression): ReceiverKind | undefined =>
+  receiverKindOf(receiver, new Set());
 
 const MUTATORS: Readonly<Record<ReceiverKind, ReadonlySet<string>>> = {
   array: new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin"]),
@@ -102,7 +113,11 @@ const root = (node: ts.Expression): ts.Expression => {
  * state, `this`), or nobody (undefined). `through` means the value itself is
  * changed (`xs.sort()`), not the name rebound.
  */
-export const writeReach = (target: ts.Expression, through: boolean): "shared" | "contained" | undefined => {
+const writeReachFrom = (
+  target: ts.Expression,
+  through: boolean,
+  seen: Set<ts.Node>,
+): "shared" | "contained" | undefined => {
   const base = root(target);
   const property = through || unwrap(target) !== base;
   if (base.kind === ts.SyntaxKind.ThisKeyword) {
@@ -114,6 +129,11 @@ export const writeReach = (target: ts.Expression, through: boolean): "shared" | 
   }
   if (!ts.isIdentifier(base) || base.text === "module" || base.text === "exports") return undefined;
   const declaration = declarationOf(base);
+  if (declaration && !seen.has(declaration) && ts.isVariableDeclaration(declaration) &&
+    ts.isIdentifier(declaration.name) && declaration.initializer && ts.isIdentifier(declaration.initializer)) {
+    seen.add(declaration);
+    return writeReachFrom(declaration.initializer, true, seen);
+  }
   if (!declaration || ts.isImportDeclaration(declaration)) return "shared";
   if (ts.isParameter(declaration)) {
     // Reassigning a parameter is local; changing what it points at is not.
@@ -123,6 +143,9 @@ export const writeReach = (target: ts.Expression, through: boolean): "shared" | 
   if (owner(base) === owner(declaration)) return undefined;
   return owner(declaration) === undefined ? "shared" : "contained";
 };
+
+export const writeReach = (target: ts.Expression, through: boolean): "shared" | "contained" | undefined =>
+  writeReachFrom(target, through, new Set());
 
 const ASSIGNMENT = (kind: ts.SyntaxKind) =>
   kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
