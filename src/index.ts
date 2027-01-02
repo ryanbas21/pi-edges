@@ -48,7 +48,7 @@ const reason = (cause: Cause.Cause<unknown>) => {
 
 export default function(pi: ExtensionAPI) {
   // pi owns the terminal, so warnings go through its UI and never to the console.
-  let show: (message: string) => void = () => {};
+  let show: (message: string) => void = () => { };
   const shown = new Set<string>();
   const attach = (ctx: ExtensionContext) => {
     show = ctx.hasUI
@@ -170,7 +170,7 @@ export default function(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     baselines.clear();
     currentSnapshot = undefined;
-    show = () => {};
+    show = () => { };
     return Effect.runPromiseExit(runtime.disposeEffect).then(() => undefined);
   });
 
@@ -268,7 +268,7 @@ export default function(pi: ExtensionAPI) {
         const text = prefix.startsWith("pi-edges boundaries are disabled")
           ? prefix
           : await runtime.runPromise(advisoryCheck(ctx.cwd).pipe(Effect.orElseSucceed(() => "")))
-              .then((advice) => `${prefix}\n${advice}`);
+            .then((advice) => `${prefix}\n${advice}`);
         if (ctx.hasUI) ctx.ui.notify(text, "info");
         else process.stdout.write(`${text}\n`);
         return;
@@ -458,8 +458,8 @@ export default function(pi: ExtensionAPI) {
           : ["  none detected"];
         const callers = result.callers.length
           ? result.callers.map((caller) =>
-              `  ${"  ".repeat(caller.depth - 1)}${path.relative(ctx.cwd, caller.file)}#${caller.fn} (depth ${caller.depth}, call lines ${caller.callSites.join(", ")})`,
-            )
+            `  ${"  ".repeat(caller.depth - 1)}${path.relative(ctx.cwd, caller.file)}#${caller.fn} (depth ${caller.depth}, call lines ${caller.callSites.join(", ")})`,
+          )
           : ["  none found"];
         const text = [
           `Impact analysis: ${target}`,
@@ -512,10 +512,10 @@ export default function(pi: ExtensionAPI) {
         )].sort();
         const footer = offenders.length
           ? [
-              "",
-              `Suggested owners (find_edges): run find_edges on ${offenders.join(", ")}.`,
-              "Design next step: call find_edges on the named file(s) before retrying; move each effect to a shell module and pass the value in.",
-            ]
+            "",
+            `Suggested owners (find_edges): run find_edges on ${offenders.join(", ")}.`,
+            "Design next step: call find_edges on the named file(s) before retrying; move each effect to a shell module and pass the value in.",
+          ]
           : ["", "No active boundary violations — pure core modules look clean."];
         return {
           content: [{ type: "text" as const, text: [prefix, formatted, ...footer].filter(Boolean).join("\n") }],

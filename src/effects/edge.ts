@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as Match from "effect/Match";
 // Parse, don't validate: what the analyzer learns stays in the type. Nothing here
 // is ever recovered by taking a display string apart again.
 export const EffectCategory = ["network", "fs", "process", "clock", "random", "timer", "storage", "dom", "console", "run", "mutation"] as const;
@@ -88,11 +89,14 @@ export const primitiveOf = (
   file: string,
   showFile: (file: string) => string = (f) => f,
 ): string =>
-  edge._tag === "Direct" ? edge.primitive
-    : edge._tag === "Unresolved" ? `${edge.callee}()`
-    : edge.target.file === file ? `${edge.target.fn}()`
-    : `${showFile(edge.target.file)}#${edge.target.fn}()`;
-
+  Match.value(edge).pipe(
+    Match.tagsExhaustive({
+      Direct: ({ primitive }) => primitive,
+      Unresolved: ({ callee }) => `${callee}()`,
+      Call: ({ target }) =>
+        target.file === file ? `${target.fn}()` : `${showFile(target.file)}#${target.fn}()`,
+    }),
+  );
 /** Convert an enriched edge to the flat form used by reports and baselines. */
 export const toFinding = (
   edge: Edge,

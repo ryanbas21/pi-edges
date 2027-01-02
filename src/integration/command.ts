@@ -23,17 +23,22 @@ export type EdgesCommand =
 const USAGE = ["Usage: /edges <action>", ...ACTIONS.map(([name, help]) => `  ${name.padEnd(9)} ${help}`)].join("\n");
 
 export const parseEdgesCommand = (args: string): EdgesCommand => {
-  const [action = "overview", ...rest] = args.trim().split(/\s+/).filter(Boolean);
-  if (action === "config") {
-    const setting = rest.join(" ");
-    return setting === "skip"
-      ? { _tag: "config", setting }
+  const [, action = "overview", rest = ""] = /^(\S*)\s*([\s\S]*)$/.exec(args.trim()) ?? [];
+  // `action` is "" for empty input, so the default above doesn't apply
+  const name = action || "overview";
+
+  if (name === "config") {
+    return rest === "skip"
+      ? { _tag: "config", setting: rest }
       : { _tag: "usage", message: "Usage: /edges config skip" };
   }
-  if (action === "file") {
-    const path = rest.join(" ");
-    return path ? { _tag: "file", path } : { _tag: "usage", message: "Usage: /edges file <path>" };
+  if (name === "file") {
+    return rest
+      ? { _tag: "file", path: rest }
+      : { _tag: "usage", message: "Usage: /edges file <path>" };
   }
-  const found = ACTIONS.find(([name]) => name === action)?.[0];
-  return found && found !== "file" && found !== "config" ? { _tag: found } : { _tag: "usage", message: USAGE };
+  const found = ACTIONS.find(([candidate]) => candidate === name)?.[0];
+  return !rest && found && found !== "file" && found !== "config"
+    ? { _tag: found }
+    : { _tag: "usage", message: USAGE };
 };
