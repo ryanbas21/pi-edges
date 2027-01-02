@@ -41,7 +41,8 @@ it.effect("an edit that taints a caller in another file is reported", () => Effe
     yield* Effect.promise(() => handlers.tool_call(call, { cwd }));
     yield* fs.writeFileString(`${cwd}/db.ts`, "export const save = () => fetch('/x');");
     const warning: any = yield* Effect.promise(() => handlers.tool_result(call, { cwd }));
-    expect(warning.content[0].text).toContain("app.ts:1 run -> ");
+    expect(warning.content[0].text).toContain("ARCHITECTURAL CHANGE DETECTED");
+    expect(warning.content[0].text).toContain("1 resolved callers");
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
     expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
   yield* Effect.promise(() => handlers.session_shutdown());
@@ -57,7 +58,7 @@ it.effect("watches shell mutations, including newly-created files after a failed
     yield* fs.writeFileString(`${cwd}/created.ts`, "export const run = () => fetch('/x');");
     const warning: any = yield* Effect.promise(() => handlers.tool_result({ ...call, isError: true }, { cwd }));
     expect(warning.content[0].text).toContain("created.ts");
-    expect(warning.content[0].text).toContain("[network/high]");
+    expect(warning.content[0].text).toContain("Effect:\n  fetch (network)");
     handlers.tool_execution_end({ toolCallId: "shell-1" });
     yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
