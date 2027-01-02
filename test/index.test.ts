@@ -149,9 +149,39 @@ it.effect("find_edges reports unresolved calls and analysis scope", () => Effect
   expect(output).toContain("Status: Partial");
   expect(output).toContain("Unresolved calls:");
   expect(output).toContain("mystery()");
+  expect(output).toContain("Reason: No statically-resolved function target");
+  expect(output).toContain("Treat the caller as having unknown behavior");
+  expect(output).toContain('could not be resolved in the indexed project or workspace packages');
+  expect(output).toContain("Check the import path, workspace package configuration");
   expect(output).toContain("Unresolved imported calls:");
   expect(output).toContain("[MissingModule]");
   expect(output).toContain("absent.ts: could not read");
+  yield* Effect.promise(() => handlers.session_shutdown());
+}).pipe(Effect.provide(NodeServices.layer)));
+
+
+it.effect("namespace import failures are reported once with the requested member", () => Effect.gen(function*() {
+  const handlers: Record<string, any> = {};
+  const tools: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: (tool: any) => (tools[tool.name] = tool),
+    registerCommand: () => undefined,
+  } as any);
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectoryScoped();
+  yield* fs.writeFileString(
+    `${cwd}/app.ts`,
+    'import * as repo from "./missing.js"; export const run = () => repo.save();',
+  );
+  const result: any = yield* Effect.promise(() =>
+    tools.find_edges.execute("namespace-1", { paths: ["app.ts"] }, undefined, undefined, { cwd }),
+  );
+  const output = result.content[0].text;
+  expect(output).toContain("Unresolved calls: 0");
+  expect(output).toContain("Unresolved imports: 1");
+  expect(output).toContain("-> save from");
+  expect(output.match(/app.ts#run:1 -> save/g)).toHaveLength(1);
   yield* Effect.promise(() => handlers.session_shutdown());
 }).pipe(Effect.provide(NodeServices.layer)));
 

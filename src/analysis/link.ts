@@ -27,11 +27,11 @@ type ExportResolution =
 const missingExport: ExportResolution = { _tag: "MissingExport" };
 
 export type ImportResolution =
-  | Readonly<{ _tag: "Resolved"; from: FunctionId; local: string; specifier: string; line: number; target: FunctionId }>
-  | Readonly<{ _tag: "MissingModule"; from: FunctionId; local: string; specifier: string; line: number }>
-  | Readonly<{ _tag: "MissingExport"; from: FunctionId; local: string; specifier: string; line: number }>
-  | Readonly<{ _tag: "AmbiguousExport"; from: FunctionId; local: string; specifier: string; line: number; candidates: ReadonlyArray<FunctionId> }>
-  | Readonly<{ _tag: "CyclicExport"; from: FunctionId; local: string; specifier: string; line: number }>;
+  | Readonly<{ _tag: "Resolved"; from: FunctionId; local: string; callee: string; exported: string; specifier: string; line: number; target: FunctionId }>
+  | Readonly<{ _tag: "MissingModule"; from: FunctionId; local: string; callee: string; exported: string; specifier: string; line: number }>
+  | Readonly<{ _tag: "MissingExport"; from: FunctionId; local: string; callee: string; exported: string; specifier: string; line: number }>
+  | Readonly<{ _tag: "AmbiguousExport"; from: FunctionId; local: string; callee: string; exported: string; specifier: string; line: number; candidates: ReadonlyArray<FunctionId> }>
+  | Readonly<{ _tag: "CyclicExport"; from: FunctionId; local: string; callee: string; exported: string; specifier: string; line: number }>;
 
 const unique = (matches: ReadonlyArray<ResolvedExport>): ResolvedExport[] =>
   [...new Map(matches.map((match) => [JSON.stringify([match.file, match.fn]), match])).values()];
@@ -71,6 +71,9 @@ const findExport = (
   ));
   const hasAmbiguous = starResults.some((result) => result._tag === "AmbiguousExport");
   if (hasAmbiguous || matches.length > 1) return { _tag: "AmbiguousExport", candidates: matches };
+  // A cyclic star branch may hide another binding with the same export name.
+  // Do not accept one visible match as unique while another branch is unresolved.
+  if (starResults.some((result) => result._tag === "CyclicExport")) return { _tag: "CyclicExport" };
   if (matches.length === 1) return matches[0]!;
   return starResults.some((result) => result._tag === "CyclicExport")
     ? { _tag: "CyclicExport" }
@@ -132,8 +135,11 @@ export const linkDetailed = (
       const from = id(file, pending.from);
       const specifier = imported?.specifier ?? "";
       const target = imported ? resolve(file, imported.specifier) : undefined;
+      const callee = pending.member ?? pending.local;
+      const exported = imported?._tag === "NamedImport" ? imported.imported
+        : imported?._tag === "DefaultImport" ? "default" : pending.member ?? pending.local;
       const resolution: ExportResolution = target && imported
-        ? findExport(project, resolve, target, imported._tag === "NamedImport" ? imported.imported : imported._tag === "DefaultImport" ? "default" : pending.member ?? "")
+        ? findExport(project, resolve, target, exported)
         : missingExport;
 
       if (resolution._tag === "Resolved" && imported) {
@@ -143,20 +149,20 @@ export const linkDetailed = (
           : resolution.fn;
         const to = id(resolution.file, fn);
         calls.push({ from, to, line: pending.line });
-        importResolutions.push({ _tag: "Resolved", from, local: pending.local, specifier, line: pending.line, target: to });
+        importResolutions.push({ _tag: "Resolved", from, local: pending.local, callee, exported, specifier, line: pending.line, target: to });
       } else {
         own.push(unresolved(pending.from, pending.member ?? pending.local, pending.line));
         if (!imported || !target) {
-          importResolutions.push({ _tag: "MissingModule", from, local: pending.local, specifier, line: pending.line });
+          importResolutions.push({ _tag: "MissingModule", from, local: pending.local, callee, exported, specifier, line: pending.line });
         } else if (resolution._tag === "AmbiguousExport") {
           importResolutions.push({
-            _tag: "AmbiguousExport", from, local: pending.local, specifier, line: pending.line,
+            _tag: "AmbiguousExport", from, local: pending.local, callee, exported, specifier, line: pending.line,
             candidates: resolution.candidates.map((candidate) => id(candidate.file, candidate.fn)),
           });
         } else if (resolution._tag === "CyclicExport") {
-          importResolutions.push({ _tag: "CyclicExport", from, local: pending.local, specifier, line: pending.line });
+          importResolutions.push({ _tag: "CyclicExport", from, local: pending.local, callee, exported, specifier, line: pending.line });
         } else {
-          importResolutions.push({ _tag: "MissingExport", from, local: pending.local, specifier, line: pending.line });
+          importResolutions.push({ _tag: "MissingExport", from, local: pending.local, callee, exported, specifier, line: pending.line });
         }
       }
     }
