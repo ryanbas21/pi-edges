@@ -1,0 +1,24 @@
+{
+  "name": "event bus and message queue flow",
+  "files": [
+    "src/order-service.ts",
+    "src/event-publisher.ts",
+    "src/queue-adapter.ts",
+    "src/order-consumer.ts"
+  ],
+  "expectedDetections": [
+    "The queue adapter's fetch is a direct network effect.",
+    "The consumer's call into the adapter propagates a network effect."
+  ],
+  "expectedUnresolved": [
+    "The injected bus publish operation remains unknown.",
+    "Broker delivery guarantees, retries, and ordering are not inferred."
+  ],
+  "expectedNonDetections": [
+    "Pure event payload construction has no effect edge."
+  ],
+  "knownAnalyzerLimitations": [
+    "The analyzer does not model broker topology or delivery semantics.",
+    "A callback registered with an external event system may be invoked outside statically visible call paths."
+  ]
+}
