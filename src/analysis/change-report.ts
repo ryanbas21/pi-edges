@@ -106,9 +106,9 @@ export const architecturalChangeReport = (
         "",
         "Confidence:",
         `  ${confidence}`,
-      ].join("\\n"));
+      ].join("\n"));
       reports.push(...blocks);
     }
   }
-  return reports.length ? reports.join("\\n\\n") : undefined;
+  return reports.length ? reports.join("\n\n") : undefined;
 };
