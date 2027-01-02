@@ -47,7 +47,7 @@ it.effect("an edit that taints a caller in another file is reported", () => Effe
     expect(warning.content[0].text).toContain("Confidence:");
     expect(warning.content[0].text).toContain("High");
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
-    expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
+    expect(found.content[0].text).toContain("app.ts:1 run -> db.ts#save() [network/medium]");
   yield* Effect.promise(() => handlers.session_shutdown());
 }).pipe(Effect.provide(NodeServices.layer)));
 
@@ -123,3 +123,55 @@ it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(f
     expect(result.details.traces).toHaveLength(1);
   yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
+
+
+it.effect("find_edges reports unresolved calls and analysis scope", () => Effect.gen(function*() {
+  const handlers: Record<string, any> = {};
+  const tools: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: (tool: any) => (tools[tool.name] = tool),
+    registerCommand: () => undefined,
+  } as any);
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectoryScoped();
+  yield* fs.writeFileString(
+    `${cwd}/app.ts`,
+    "import { missing } from './missing.js'; export const run = () => { missing(); mystery(); };",
+  );
+
+  const result: any = yield* Effect.promise(() =>
+    tools.find_edges.execute("scope-1", { paths: ["app.ts", "absent.ts"] }, undefined, undefined, { cwd }),
+  );
+  const output = result.content[0].text;
+  expect(output).toContain("Analysis completeness:");
+  expect(output).toContain("Requested files: 2 (1 analyzed, 1 unavailable)");
+  expect(output).toContain("Status: Partial");
+  expect(output).toContain("Unresolved calls:");
+  expect(output).toContain("mystery()");
+  expect(output).toContain("Unresolved imported calls:");
+  expect(output).toContain("[MissingModule]");
+  expect(output).toContain("absent.ts: could not read");
+  yield* Effect.promise(() => handlers.session_shutdown());
+}).pipe(Effect.provide(NodeServices.layer)));
+
+
+it.effect("find_edges signals when unresolved detail lists are truncated", () => Effect.gen(function*() {
+  const handlers: Record<string, any> = {};
+  const tools: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: (tool: any) => (tools[tool.name] = tool),
+    registerCommand: () => undefined,
+  } as any);
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectoryScoped();
+  const calls = Array.from({ length: 31 }, (_, index) => `mystery${index}();`).join(" ");
+  yield* fs.writeFileString(`${cwd}/app.ts`, `export const run = () => { ${calls} };`);
+  const result: any = yield* Effect.promise(() =>
+    tools.find_edges.execute("truncated-1", { paths: ["app.ts"] }, undefined, undefined, { cwd }),
+  );
+  expect(result.content[0].text).toContain("Unresolved calls: 31");
+  expect(result.content[0].text).toContain("... additional unresolved entries omitted");
+  yield* Effect.promise(() => handlers.session_shutdown());
+}).pipe(Effect.provide(NodeServices.layer)));

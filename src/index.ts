@@ -384,18 +384,49 @@ export default function(pi: ExtensionAPI) {
         const { paths } = yield* Schema.decodeUnknownEffect(Params)(params);
         const path = yield* Path.Path;
         const project = yield* EdgeProject;
-        const { edges: graph } = yield* project.link(yield* forTool(ctx.cwd));
+        const snapshot = yield* forTool(ctx.cwd);
+        const linked = yield* project.link(snapshot);
+        const graph = linked.edges;
         const relativeEdges = (absolute: string) =>
           graph.get(absolute)?.map((edge) => toFinding(edge, absolute, (file) => path.relative(ctx.cwd, file)));
 
-        const lines = paths.map((file) => {
-          const edges = relativeEdges(path.resolve(ctx.cwd, file));
+        const requested = paths.map((file) => ({ file, absolute: path.resolve(ctx.cwd, file) }));
+        const analyzed = requested.filter(({ absolute }) => snapshot.files.has(absolute));
+        const unavailable = requested.filter(({ absolute }) => !snapshot.files.has(absolute));
+        const unresolvedCalls = [...graph].flatMap(([file, edges]) =>
+          edges.filter((edge) => edge._tag === "Unresolved").map((edge) => ({ file, fn: edge.fn, callee: edge.callee, line: edge.line })),
+        );
+        const unresolvedImports = linked.importResolutions.filter((resolution) => resolution._tag !== "Resolved");
+        const completeness = unresolvedCalls.length || unresolvedImports.length || unavailable.length
+          ? "Partial — unresolved calls/imports or unavailable requested files may hide additional relationships."
+          : "No unresolved calls/imports in the indexed project snapshot.";
+        const scope = [
+          "Analysis completeness:",
+          `  Indexed source files: ${snapshot.files.size}`,
+          `  Requested files: ${requested.length} (${analyzed.length} analyzed, ${unavailable.length} unavailable)`,
+          `  Unresolved calls: ${unresolvedCalls.length}`,
+          `  Unresolved imports: ${unresolvedImports.length}`,
+          `  Status: ${completeness}` ,
+          "  Static analysis cannot guarantee discovery of dynamic or reflective calls.",
+        ];
+        const unresolvedDetails = [
+          ...(unresolvedCalls.length ? ["Unresolved call sites:", ...unresolvedCalls.slice(0, 30).map((item) =>
+            `  ${path.relative(ctx.cwd, item.file)}#${item.fn}:${item.line} -> ${item.callee}()`,
+          )] : []),
+          ...(unresolvedImports.length ? ["Unresolved imported calls:", ...unresolvedImports.slice(0, 30).map((item) =>
+            `  ${path.relative(ctx.cwd, item.from.file)}#${item.from.fn}:${item.line} -> ${item.local} from "${item.specifier}" [${item._tag}]`,
+          )] : []),
+          ...(unresolvedCalls.length > 30 || unresolvedImports.length > 30 ? ["  ... additional unresolved entries omitted"] : []),
+        ];
+
+        const lines = requested.map(({ file, absolute }) => {
+          const edges = relativeEdges(absolute);
           if (!edges) return `${file}: could not read, ignored, or not a source file under the project`;
           return edges.length ? report(file, edges) : `${file}: no effects found`;
         });
 
         const notes = designNotes(paths, (file) => relativeEdges(path.resolve(ctx.cwd, file)));
-        const text = `${lines.join("\n")}\n\n${notes}`;
+        const text = [scope.join("\n"), lines.join("\n"), unresolvedDetails.join("\n"), notes].filter(Boolean).join("\n\n");
 
         return { content: [{ type: "text" as const, text }], details: {} };
       });
