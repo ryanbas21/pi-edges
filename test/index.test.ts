@@ -119,3 +119,34 @@ it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(f
     expect(result.details.traces).toHaveLength(1);
   yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
+
+
+it.effect("find_edges reports unresolved calls and analysis scope", () => Effect.gen(function*() {
+  const handlers: Record<string, any> = {};
+  const tools: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: (tool: any) => (tools[tool.name] = tool),
+    registerCommand: () => undefined,
+  } as any);
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectoryScoped();
+  yield* fs.writeFileString(
+    `${cwd}/app.ts`,
+    "import { missing } from './missing.js'; export const run = () => { missing(); mystery(); };",
+  );
+
+  const result: any = yield* Effect.promise(() =>
+    tools.find_edges.execute("scope-1", { paths: ["app.ts", "absent.ts"] }, undefined, undefined, { cwd }),
+  );
+  const output = result.content[0].text;
+  expect(output).toContain("Analysis completeness:");
+  expect(output).toContain("Requested files: 2 (1 analyzed, 1 unavailable)");
+  expect(output).toContain("Status: Partial");
+  expect(output).toContain("Unresolved calls:");
+  expect(output).toContain("mystery()");
+  expect(output).toContain("Unresolved imported calls:");
+  expect(output).toContain("[MissingModule]");
+  expect(output).toContain("absent.ts: could not read");
+  yield* Effect.promise(() => handlers.session_shutdown());
+}).pipe(Effect.provide(NodeServices.layer)));
