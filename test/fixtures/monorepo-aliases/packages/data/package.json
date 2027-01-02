@@ -1,0 +1,9 @@
+{
+  "name": "@acme/data",
+  "exports": {
+    "./database": {
+      "types": "./dist/database.d.ts",
+      "import": "./dist/database.js"
+    }
+  }
+}
