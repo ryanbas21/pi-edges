@@ -27,12 +27,12 @@ test("reports a pure function gaining a clock dependency and counts callers", ()
 
   expect(report).toContain("ARCHITECTURAL CHANGE DETECTED");
   expect(report).toContain("Function: expiry.ts#calculateExpiry");
-  expect(report).toContain("Before:\\n  Pure function");
-  expect(report).toContain("After:\\n  Depends on system clock");
-  expect(report).toContain("Effect:\\n  Date.now (clock)");
-  expect(report).toContain("Impact:\\n  4 resolved callers (4 direct, 0 transitive)");
+  expect(report).toContain("Before:\n  Pure function");
+  expect(report).toContain("After:\n  Depends on system clock");
+  expect(report).toContain("Effect:\n  Date.now (clock)");
+  expect(report).toContain("Impact:\n  4 resolved callers (4 direct, 0 transitive)");
   expect(report).toContain("Pass the current timestamp");
-  expect(report).toContain("Confidence:\\n  High");
+  expect(report).toContain("Confidence:\n  High");
 });
 
 test("does not call a function pure when its previous analysis had unresolved calls", () => {
@@ -45,8 +45,8 @@ test("does not call a function pure when its previous analysis had unresolved ca
 
   const report = architecturalChangeReport(before, after);
 
-  expect(report).toContain("Before:\\n  Unresolved dependencies");
-  expect(report).toContain("Confidence:\\n  Medium");
+  expect(report).toContain("Before:\n  Unresolved dependencies");
+  expect(report).toContain("Confidence:\n  Medium");
   expect(report).not.toContain("Pure function");
 });
 
