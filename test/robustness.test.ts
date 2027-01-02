@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { afterEach, beforeEach, expect, it, test, vi } from "@effect/vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { it } from "@effect/vitest";
 import extension from "../src/index.js";
 
 const spies: Array<ReturnType<typeof vi.spyOn>> = [];
@@ -86,7 +87,7 @@ it.effect("a file that overflows the parser is skipped and reported once", () =>
 
 it.effect("bad arguments, aborts and late calls resolve instead of rejecting", () => Effect.gen(function*() {
   const pi = load();
-  await inProject({ "a.ts": "export const a = 1;" }, async (cwd) => {
+  yield* inProject({ "a.ts": "export const a = 1;" }, async (cwd) => {
     const bad = await pi.tools.find_edges.execute("1", { paths: "a.ts" }, undefined, undefined, pi.context(cwd));
     expect(bad.isError).toBe(true);
     const aborted = new AbortController();
