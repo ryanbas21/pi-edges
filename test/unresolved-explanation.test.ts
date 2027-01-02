@@ -29,7 +29,7 @@ test.each([
 
 
 const linked = (files: Record<string, string>) => {
-  const facts = new Map(Object.entries(files).map(([file, source]) => [file, analyze(file, source)]));
+  const facts = new Map(Object.entries(files).map(([file, source]) => [file, analyze(file, source)] as const));
   return linkDetailed(facts, (from, specifier) => new URL(specifier, `file://${from}`).pathname);
 };
 
