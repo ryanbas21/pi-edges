@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { analyze } from "../src/analysis/core.js";
 import { linkDetailed } from "../src/analysis/link.js";
 import { architecturalChangeReport } from "../src/analysis/change-report.js";
+import { impactAnalysis } from "../src/analysis/impact.js";
 
 const link = (sources: Readonly<Record<string, string>>) => {
   const root = "/project";
@@ -55,4 +56,13 @@ test("does not report an effect that already existed", () => {
     "expiry.ts": "export const calculateExpiry = (ttl: number) => Date.now() + ttl;",
   });
   expect(architecturalChangeReport(snapshot, snapshot)).toBeUndefined();
+});
+
+
+test("recursive calls do not count the target as its own caller", () => {
+  const linked = link({
+    "recursive.ts": "export const loop = (n: number): number => n > 0 ? loop(n - 1) : 0;",
+  });
+  expect(linked.calls.some((call) => call.from.fn === "loop" && call.to.fn === "loop")).toBe(true);
+  expect(impactAnalysis(linked, "/project/recursive.ts", "loop").callers).toEqual([]);
 });
