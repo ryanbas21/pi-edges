@@ -20,7 +20,7 @@ test("dependency-injected database repository fixture keeps unknown behavior exp
 
   // The handler invokes the service factory; createHandler is a declaration, not a call site.
   const handler = linked.edges.get(path.join(root, "src/handler.ts")) ?? [];
-  expect(handler.some((edge) => edge._tag === "Call" && edge.fn === "createUserService")).toBe(true);
+  expect(handler.some((edge) => edge._tag === "Call" && edge.target.fn === "createUserService")).toBe(true);
 
   const repository = facts.get(path.join(root, "src/user-repository.ts"))!;
   expect(repository.edges).toEqual([]);
