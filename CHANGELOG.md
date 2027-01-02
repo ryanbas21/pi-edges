@@ -1,5 +1,13 @@
 # pi-edges
 
+## 0.6.1
+
+### Patch Changes
+
+- [#102](https://github.com/ryanbas21/pi-edges/pull/102) [`42b299e`](https://github.com/ryanbas21/pi-edges/commit/42b299e3a55c16aa0d6f3d9227fd4bf084d92df0) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Import Effect modules directly (`effect/Effect`) instead of through barrel files, so loading the extension evaluates fewer modules.
+
+- [#103](https://github.com/ryanbas21/pi-edges/pull/103) [`de94967`](https://github.com/ryanbas21/pi-edges/commit/de9496791992c04fee6c4b2cb7b4a38b9509784b) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Ship compiled JavaScript only. pi now loads `dist/src/index.js`, and the npm package no longer includes the TypeScript sources. Git installs build on install through `prepare`.
+
 ## 0.6.0
 
 ### Minor Changes
