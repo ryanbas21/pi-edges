@@ -46,7 +46,7 @@ jobs:
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
       - name: Install dependencies required by Changesets
-        run: nix develop --command pnpm install --no-frozen-lockfile
+        run: nix develop --command pnpm install --frozen-lockfile
       - id: select-mode
         uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51
 
@@ -81,8 +81,8 @@ jobs:
           gc-max-store-size-linux: 8G
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
-      - name: Install dependencies (refresh pnpm lockfile metadata if needed)
-        run: nix develop --command pnpm install --no-frozen-lockfile
+      - name: Install dependencies from the lockfile
+        run: nix develop --command pnpm install --frozen-lockfile
       - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51
 
   # Releasing contents (tags and GitHub Releases) and the npm OIDC token belong
@@ -116,8 +116,15 @@ jobs:
           gc-max-store-size-linux: 8G
       - name: Add Nix development tools to PATH
         run: nix develop --command bash -c 'echo "$PATH" >> "$GITHUB_PATH"'
-      - name: Install dependencies (refresh pnpm lockfile metadata if needed)
-        run: nix develop --command pnpm install --no-frozen-lockfile
+      - name: Install dependencies from the lockfile
+        run: nix develop --command pnpm install --frozen-lockfile
+      # Publish the output that the Nix checks validated, not a second build.
+      - name: Check and build with Nix
+        run: |
+          nix build .#checks --print-build-logs
+          nix build .#compiled --out-link result-compiled --print-build-logs
+          rm -rf dist
+          cp -r --no-preserve=mode result-compiled/dist dist
       # npm can briefly omit a staged version from package metadata. A retry
       # would then try to stage the same release again and receive a 409. The
       # release tag is created only after the initial staged publish succeeds,
@@ -144,5 +151,9 @@ jobs:
           echo "exists=false" >> "$GITHUB_OUTPUT"
       - uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51
         if: steps.release-tag.outputs.exists != 'true'
+        env:
+          # Stops lifecycle scripts from rebuilding dist while packing.
+          pnpm_config_ignore_scripts: "true"
+          npm_config_ignore_scripts: "true"
         with:
           script: pnpm changeset publish
