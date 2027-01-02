@@ -37,7 +37,7 @@ test("Express-style multi-file fixture records unresolved behavior separately", 
       expect.objectContaining({
         _tag: "Unresolved",
         fn: expected.fn,
-        primitive: expected.primitive,
+        callee: expected.primitive,
         category: expected.category,
       }),
     );
