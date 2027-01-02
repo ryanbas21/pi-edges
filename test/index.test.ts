@@ -97,8 +97,8 @@ it.effect("edges command supports file lookup and refresh", () => Effect.gen(fun
     expect(widgets[0]?.join(" ")).toContain("service.ts:1 load -> fetch [network/high]");
     yield* Effect.promise(() => commands.edges.handler("refresh", ctx));
     expect(widgets[1]?.join(" ")).toContain("Indexed 1 source files");
-  }).pipe(Effect.provide(NodeServices.layer)));
   yield* Effect.promise(() => handlers.session_shutdown());
+  }).pipe(Effect.provide(NodeServices.layer)));
 });
 
 it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(function*() {
@@ -121,6 +121,6 @@ it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(f
     expect(result.content[0].text).toContain("db.ts#save:1");
     expect(result.content[0].text).toContain("fetch:1");
     expect(result.details.traces).toHaveLength(1);
-  }).pipe(Effect.provide(NodeServices.layer)));
   yield* Effect.promise(() => handlers.session_shutdown());
+  }).pipe(Effect.provide(NodeServices.layer)));
 });
