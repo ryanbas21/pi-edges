@@ -44,8 +44,8 @@ it.effect("an edit that taints a caller in another file is reported", () => Effe
     expect(warning.content[0].text).toContain("app.ts:1 run -> ");
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
     expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
-  }).pipe(Effect.provide(NodeServices.layer)));
   yield* Effect.promise(() => handlers.session_shutdown());
+}).pipe(Effect.provide(NodeServices.layer)));
 });
 
 it.effect("watches shell mutations, including newly-created files after a failed command", () => Effect.gen(function*() {
