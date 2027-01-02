@@ -16,6 +16,7 @@ import { ACTIONS, parseEdgesCommand } from "./command.js";
 import { parseMutation } from "./mutation.js";
 import { traceEffects } from "./trace.js";
 import { impactAnalysis } from "./impact.js";
+import { architecturalChangeReport } from "./analysis/change-report.js";
 import { toMermaid } from "./diagram.js";
 import { formatBoundaryViolations } from "./policy.js";
 import type { Snapshot } from "./project.js";
@@ -219,21 +220,24 @@ export default function(pi: ExtensionAPI) {
         // completed state, preventing the same new edge being reported twice.
         for (const id of baselines.keys()) baselines.set(id, after);
 
-        const { edges: oldGraph } = yield* project.link(before);
-        const { edges: newGraph } = yield* project.link(after);
+        const oldLinked = yield* project.link(before);
+        const newLinked = yield* project.link(after);
         const path = yield* Path.Path;
-
         const relative = (file: string) => path.relative(ctx.cwd, file);
+        const architectural = architecturalChangeReport(oldLinked, newLinked, relative);
+        if (architectural) {
+          return { content: [...event.content, { type: "text" as const, text: architectural }] };
+        }
+
         const findings = (file: string, edges: ReadonlyArray<Edge>) => edges.map((e) => toFinding(e, file, relative));
-        const changed = [...newGraph].flatMap(([name, edges]) => {
-          const fresh = newEdges(findings(name, oldGraph.get(name) ?? []), findings(name, edges))
+        const changed = [...newLinked.edges].flatMap(([name, edges]) => {
+          const fresh = newEdges(findings(name, oldLinked.edges.get(name) ?? []), findings(name, edges))
             .filter((edge) => edge.category !== "unknown");
           return fresh.length ? [{ file: relative(name), fresh }] : [];
         });
         if (!changed.length) return;
         const added = changed.map(({ file, fresh }) => report(file, fresh));
         const tainted = changed.map(({ file }) => file);
-
         const text = [
           "New side effects introduced:",
           ...added,
