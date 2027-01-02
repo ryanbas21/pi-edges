@@ -3,7 +3,7 @@
     "outDir": "dist",
     "rootDir": ".",
     "declaration": true,
-    "declarationMap": true,
+    "declarationMap": false,
     "target": "es2023",
     "module": "nodenext",
     "strict": true,
