@@ -1,0 +1,24 @@
+{
+  "name": "dependency-injected database repository",
+  "files": [
+    "src/handler.ts",
+    "src/user-service.ts",
+    "src/user-repository.ts"
+  ],
+  "expectedDetections": [
+    "The handler-to-service call is linked across files.",
+    "Pure input normalization has no recognized effects."
+  ],
+  "expectedUnresolved": [
+    "Injected repository methods remain unknown at the call site.",
+    "Injected transaction boundary semantics are not inferred."
+  ],
+  "expectedNonDetections": [
+    "No network effect is attributed merely because a repository method is named save or findById.",
+    "The pure normalizeEmail helper has no effect edge."
+  ],
+  "knownAnalyzerLimitations": [
+    "The analyzer cannot infer runtime implementations supplied through dependency injection.",
+    "Transaction atomicity, isolation, and rollback behavior require runtime or framework knowledge."
+  ]
+}
