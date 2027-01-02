@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, test, vi } from "@effect/vitest";
 import extension from "../src/index.js";
 
 const spies: Array<ReturnType<typeof vi.spyOn>> = [];
@@ -38,7 +38,7 @@ const inProject = (
   use: (cwd: string) => Promise<void>,
   remove: ReadonlyArray<string> = [],
 ) =>
-  Effect.runPromise(Effect.gen(function*() {
+  Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const cwd = yield* fs.makeTempDirectoryScoped();
@@ -47,15 +47,15 @@ const inProject = (
     yield* spawner.exitCode(ChildProcess.make("git", ["add", "-A"], { cwd }));
     for (const name of remove) yield* fs.remove(`${cwd}/${name}`);
     yield* Effect.promise(() => use(cwd));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+  }).pipe(Effect.provide(NodeServices.layer));
 
 const expectSilentConsole = () => {
   for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 };
 
-test("nameless manifests and unstaged deletions are not warnings", async () => {
+it.effect("nameless manifests and unstaged deletions are not warnings", () => Effect.gen(function*() {
   const pi = load();
-  await inProject(
+  yield* inProject(
     { "package.json": '{"private":true}', "a.ts": "export const a = 1;", "gone.ts": "export const g = 1;" },
     async (cwd) => {
       await pi.handlers.tool_call(bash, pi.context(cwd));
@@ -66,11 +66,11 @@ test("nameless manifests and unstaged deletions are not warnings", async () => {
   );
   expect(pi.notes).toEqual([]);
   expectSilentConsole();
-});
+}));
 
-test("a file that overflows the parser is skipped and reported once", async () => {
+it.effect("a file that overflows the parser is skipped and reported once", () => Effect.gen(function*() {
   const pi = load();
-  await inProject(
+  yield* inProject(
     { "deep.ts": `export const x = ${Array(20000).fill("1").join("+")};`, "a.ts": "export const a = () => fetch('/x');" },
     async (cwd) => {
       await expect(pi.handlers.tool_call(bash, pi.context(cwd))).resolves.toBeUndefined();
@@ -82,9 +82,9 @@ test("a file that overflows the parser is skipped and reported once", async () =
   expect(pi.notes).toHaveLength(1);
   expect(pi.notes[0]?.message).toContain("deep.ts");
   expectSilentConsole();
-});
+}));
 
-test("bad arguments, aborts and late calls resolve instead of rejecting", async () => {
+it.effect("bad arguments, aborts and late calls resolve instead of rejecting", () => Effect.gen(function*() {
   const pi = load();
   await inProject({ "a.ts": "export const a = 1;" }, async (cwd) => {
     const bad = await pi.tools.find_edges.execute("1", { paths: "a.ts" }, undefined, undefined, pi.context(cwd));
@@ -98,7 +98,7 @@ test("bad arguments, aborts and late calls resolve instead of rejecting", async 
     await expect(pi.handlers.tool_result(bash, pi.context(cwd))).resolves.toBeUndefined();
   });
   expectSilentConsole();
-});
+}));
 
 test("/edges explains itself and offers completions", async () => {
   const pi = load();
