@@ -30,6 +30,7 @@ export const impactAnalysis = (linked: LinkedProject, file: string, fn: string):
     const current = queue.shift()!;
     for (const call of reverse.get(functionKey(current.id)) ?? []) {
       const key = functionKey(call.from);
+      if (key === functionKey(target)) continue;
       const existing = found.get(key);
       if (existing) {
         existing.callSites.push(call.line);
