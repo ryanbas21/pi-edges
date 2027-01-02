@@ -1,0 +1,18 @@
+{
+  "name": "monorepo-aliases",
+  "description": "Workspace package names and package.json exports resolve through explicit package manifests; tsconfig paths are recorded as unsupported by linkDetailed.",
+  "expectedDetections": [
+    "app handler -> @acme/domain -> @acme/data/database resolves and propagates network effect"
+  ],
+  "expectedUnresolved": [
+    "tsconfig paths alias @app-local/* remains MissingModule without a caller-supplied resolver"
+  ],
+  "expectedNonDetections": [
+    "pure domain formatting helper has no inferred effect"
+  ],
+  "knownAnalyzerLimitations": [
+    "linkDetailed does not parse tsconfig*.json paths or baseUrl",
+    "workspace membership is supplied as Package metadata; pnpm-workspace.yaml is not parsed automatically",
+    "package.json exports conditions are flattened to candidate paths rather than selected using Node/TypeScript condition semantics"
+  ]
+}
