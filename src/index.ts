@@ -434,7 +434,7 @@ export default function(pi: ExtensionAPI) {
             ...unresolvedImports.slice(0, 30).flatMap((item) => {
               const explanation = explainUnresolvedImport(item);
               return [
-                `  ${path.relative(ctx.cwd, item.from.file)}#${item.from.fn}:${item.line} -> ${item.local} from "${item.specifier}" [${item._tag}]`,
+                `  ${path.relative(ctx.cwd, item.from.file)}#${item.from.fn}:${item.line} -> ${item.callee} from "${item.specifier}" [${item._tag}]`,
                 `    Reason: ${explanation.reason}`,
                 `    Next: ${explanation.nextStep}`,
               ];
