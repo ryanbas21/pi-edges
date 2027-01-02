@@ -2,7 +2,8 @@ import { NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { fileURLToPath } from "node:url";
-import { expect, it, test } from "@effect/vitest";
+import { expect, test } from "vitest";
+import { it } from "@effect/vitest";
 import extension from "../src/index.js";
 
 test("shell warns on a new effect and serves find_edges", async () => {
@@ -24,7 +25,7 @@ test("shell warns on a new effect and serves find_edges", async () => {
   } });
   expect(widgets[0]?.join(" ")).toContain("pi-edges project overview");
   expect(widgets[0]?.join(" ")).toContain("Source files:");
-  yield* Effect.promise(() => handlers.session_shutdown());
+  await handlers.session_shutdown();
 }, 15_000);
 
 it.effect("an edit that taints a caller in another file is reported", () => Effect.gen(function*() {
@@ -43,7 +44,6 @@ it.effect("an edit that taints a caller in another file is reported", () => Effe
     expect(warning.content[0].text).toContain("app.ts:1 run -> ");
     const found: any = yield* Effect.promise(() => tool.execute("2", { paths: ["app.ts"] }, undefined, undefined, { cwd }));
     expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
-  });
   }).pipe(Effect.provide(NodeServices.layer)));
   yield* Effect.promise(() => handlers.session_shutdown());
 });
@@ -61,7 +61,6 @@ it.effect("watches shell mutations, including newly-created files after a failed
     expect(warning.content[0].text).toContain("[network/high]");
     handlers.tool_execution_end({ toolCallId: "shell-1" });
     yield* Effect.promise(() => handlers.session_shutdown());
-  });
   }).pipe(Effect.provide(NodeServices.layer)));
 });
 
@@ -76,7 +75,6 @@ it.effect("cleans baselines when a tool ends without a tool_result", () => Effec
     yield* fs.writeFileString(`${cwd}/later.ts`, "export const run = () => fetch('/x');");
     expect(yield* Effect.promise(() => handlers.tool_result({ ...call, isError: false }, { cwd }))).toBeUndefined();
     yield* Effect.promise(() => handlers.session_shutdown());
-  });
   }).pipe(Effect.provide(NodeServices.layer)));
 });
 
@@ -99,7 +97,6 @@ it.effect("edges command supports file lookup and refresh", () => Effect.gen(fun
     expect(widgets[0]?.join(" ")).toContain("service.ts:1 load -> fetch [network/high]");
     yield* Effect.promise(() => commands.edges.handler("refresh", ctx));
     expect(widgets[1]?.join(" ")).toContain("Indexed 1 source files");
-  });
   }).pipe(Effect.provide(NodeServices.layer)));
   yield* Effect.promise(() => handlers.session_shutdown());
 });
@@ -124,7 +121,6 @@ it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(f
     expect(result.content[0].text).toContain("db.ts#save:1");
     expect(result.content[0].text).toContain("fetch:1");
     expect(result.details.traces).toHaveLength(1);
-  });
   }).pipe(Effect.provide(NodeServices.layer)));
   yield* Effect.promise(() => handlers.session_shutdown());
 });
