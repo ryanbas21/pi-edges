@@ -1,0 +1,63 @@
+{
+  "name": "Express-style API with an injected repository",
+  "description": "A small route-to-service flow with a network effect, a dependency-injected repository, and pure formatting.",
+  "files": [
+    "src/app.ts",
+    "src/routes.ts",
+    "src/user-service.ts"
+  ],
+  "expected": {
+    "detections": [
+      {
+        "file": "src/user-service.ts",
+        "fn": "listUsers",
+        "kind": "Direct",
+        "category": "network",
+        "primitive": "fetch"
+      },
+      {
+        "file": "src/routes.ts",
+        "fn": "getUsers",
+        "kind": "Call",
+        "category": "network"
+      },
+      {
+        "file": "src/app.ts",
+        "fn": "mountUsers",
+        "kind": "Call",
+        "category": "network"
+      }
+    ],
+    "unresolvedBehavior": [
+      {
+        "file": "src/user-service.ts",
+        "fn": "listUsers",
+        "primitive": "repository.list",
+        "category": "unknown"
+      },
+      {
+        "file": "src/app.ts",
+        "fn": "mountUsers",
+        "primitive": "router.get",
+        "category": "unknown"
+      }
+    ],
+    "nonDetections": [
+      {
+        "file": "src/user-service.ts",
+        "fn": "formatUser",
+        "category": "network"
+      },
+      {
+        "file": "src/user-service.ts",
+        "fn": "formatUser",
+        "category": "mutation"
+      }
+    ],
+    "knownLimitations": [
+      "The analyzer does not model Express runtime middleware ordering or route-registration semantics.",
+      "The injected repository implementation is intentionally absent; repository.list must remain unknown rather than being classified as a database effect.",
+      "The fixture checks syntactic call propagation, not whether a route is reachable at runtime."
+    ]
+  }
+}
