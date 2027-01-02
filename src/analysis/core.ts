@@ -332,6 +332,7 @@ const resolveLocal = (
 // What one file contributes to the graph: its own effects and its outgoing calls.
 export const FactsSchema = Schema.Struct({
   edges: Schema.Array(Schema.Union([DirectSchema, UnresolvedSchema])),
+  functions: Schema.Array(Schema.String),
   calls: Schema.Array(Schema.Struct({
     from: Schema.String,
     to: Schema.String,
@@ -427,7 +428,14 @@ export const analyze = (path: string, source: string, registry: ReadonlyArray<Ef
     const name = callee.getText(file).replace(/\s+/g, "").slice(0, 40);
     return [unresolved(qualified(scope), name, lineOf(node))];
   });
-  return Schema.decodeUnknownSync(FactsSchema)({ edges: [...direct, ...unknown], calls, pending, imports, exports: namedExports(file) });
+  return Schema.decodeUnknownSync(FactsSchema)({
+    edges: [...direct, ...unknown],
+    functions: [...functions].sort(),
+    calls,
+    pending,
+    imports,
+    exports: namedExports(file),
+  });
 };
 
 // Confidence and category matter: resolution improvements are new findings.
