@@ -46,7 +46,6 @@ it.effect("an edit that taints a caller in another file is reported", () => Effe
     expect(found.content[0].text.split("\n")[0]).toBe("app.ts:1 run -> db.ts#save() [network/medium]");
   yield* Effect.promise(() => handlers.session_shutdown());
 }).pipe(Effect.provide(NodeServices.layer)));
-});
 
 it.effect("watches shell mutations, including newly-created files after a failed command", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
@@ -62,7 +61,6 @@ it.effect("watches shell mutations, including newly-created files after a failed
     handlers.tool_execution_end({ toolCallId: "shell-1" });
     yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
-});
 
 it.effect("cleans baselines when a tool ends without a tool_result", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
@@ -76,7 +74,6 @@ it.effect("cleans baselines when a tool ends without a tool_result", () => Effec
     expect(yield* Effect.promise(() => handlers.tool_result({ ...call, isError: false }, { cwd }))).toBeUndefined();
     yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
-});
 
 it.effect("edges command supports file lookup and refresh", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
@@ -99,7 +96,6 @@ it.effect("edges command supports file lookup and refresh", () => Effect.gen(fun
     expect(widgets[1]?.join(" ")).toContain("Indexed 1 source files");
   yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
-});
 
 it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(function*() {
   const handlers: Record<string, any> = {};
@@ -123,4 +119,3 @@ it.effect("trace_effect tool explains cross-file call paths", () => Effect.gen(f
     expect(result.details.traces).toHaveLength(1);
   yield* Effect.promise(() => handlers.session_shutdown());
   }).pipe(Effect.provide(NodeServices.layer)));
-});
