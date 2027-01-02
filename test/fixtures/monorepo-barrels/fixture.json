@@ -1,0 +1,24 @@
+{
+  "name": "monorepo workspace and nested barrel exports",
+  "files": [
+    "packages/domain/src/index.ts",
+    "packages/domain/src/models/index.ts",
+    "packages/domain/src/models/user.ts",
+    "packages/data/src/index.ts",
+    "apps/api/src/handler.ts"
+  ],
+  "expectedDetections": [
+    "The handler imports the exported service through a package barrel chain.",
+    "The service's direct network effect is propagated to its caller."
+  ],
+  "expectedUnresolved": [
+    "Package-name imports are not resolved by the relative-only fixture resolver."
+  ],
+  "expectedNonDetections": [
+    "The pure user-label formatter has no effect edge."
+  ],
+  "knownAnalyzerLimitations": [
+    "Workspace package aliases and package.json exports require a configured resolver.",
+    "This fixture exercises relative barrel chains, not every TypeScript paths or conditional exports configuration."
+  ]
+}
