@@ -30,6 +30,10 @@ const declarationOf = (name: ts.Identifier): ts.Node | undefined => {
   return binding._tag === "Unbound" ? undefined : binding.declaration;
 };
 
+const isConstAlias = (declaration: ts.Node): declaration is ts.VariableDeclaration =>
+  ts.isVariableDeclaration(declaration) && ts.isVariableDeclarationList(declaration.parent) &&
+  (declaration.parent.flags & ts.NodeFlags.Const) !== 0;
+
 /** The built-in type of an identifier, only when an annotation or literal says so. */
 const receiverKindOf = (receiver: ts.Expression, seen: Set<ts.Node>): ReceiverKind | undefined => {
   if (!ts.isIdentifier(receiver)) return kindOfValue(receiver);
@@ -44,7 +48,8 @@ const receiverKindOf = (receiver: ts.Expression, seen: Set<ts.Node>): ReceiverKi
   }
   const initializer = declaration.initializer;
   if (!initializer) return undefined;
-  return kindOfValue(initializer) ?? receiverKindOf(initializer, seen);
+  return kindOfValue(initializer) ??
+    (isConstAlias(declaration) ? receiverKindOf(initializer, seen) : undefined);
 };
 
 /** The built-in type of an identifier, following simple local aliases. */
@@ -129,7 +134,7 @@ const writeReachFrom = (
   }
   if (!ts.isIdentifier(base) || base.text === "module" || base.text === "exports") return undefined;
   const declaration = declarationOf(base);
-  if (declaration && !seen.has(declaration) && ts.isVariableDeclaration(declaration) &&
+  if (declaration && !seen.has(declaration) && isConstAlias(declaration) &&
     ts.isIdentifier(declaration.name) && declaration.initializer && ts.isIdentifier(declaration.initializer)) {
     seen.add(declaration);
     return writeReachFrom(declaration.initializer, true, seen);
