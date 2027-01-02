@@ -1,5 +1,17 @@
 # pi-edges
 
+## 0.6.2
+
+### Patch Changes
+
+- [#108](https://github.com/ryanbas21/pi-edges/pull/108) [`b44925c`](https://github.com/ryanbas21/pi-edges/commit/b44925c43311f62ded8344e3e2882982d65710d3) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Detect mutations through simple local aliases of externally-owned values.
+
+- [#110](https://github.com/ryanbas21/pi-edges/pull/110) [`3d4ed53`](https://github.com/ryanbas21/pi-edges/commit/3d4ed53a23ae5578ff80b637ca99dd552f34d584) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Report newly introduced effects as architectural changes with caller impact and actionable injection guidance.
+
+- [#111](https://github.com/ryanbas21/pi-edges/pull/111) [`87940b0`](https://github.com/ryanbas21/pi-edges/commit/87940b016482814c273a2d15e90e5582917a5d71) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Report indexed scope, unavailable requested files, and unresolved calls/imports in targeted analysis output.
+
+- [#114](https://github.com/ryanbas21/pi-edges/pull/114) [`126353a`](https://github.com/ryanbas21/pi-edges/commit/126353afe6885f4f720a8333c78f33ae3e3bd63a) Thanks [@ryanbas21](https://github.com/ryanbas21)! - Explain unresolved calls and import-resolution failures in agent-facing analysis output, with concrete next steps and explicit unknown-behavior caveats.
+
 ## 0.6.1
 
 ### Patch Changes
