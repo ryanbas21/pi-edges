@@ -416,7 +416,7 @@ export default function(pi: ExtensionAPI) {
           ...(unresolvedImports.length ? ["Unresolved imported calls:", ...unresolvedImports.slice(0, 30).map((item) =>
             `  ${path.relative(ctx.cwd, item.from.file)}#${item.from.fn}:${item.line} -> ${item.local} from "${item.specifier}" [${item._tag}]`,
           )] : []),
-          ...(unresolvedCalls.length + unresolvedImports.length > 60 ? ["  ... additional unresolved entries omitted"] : []),
+          ...(unresolvedCalls.length > 30 || unresolvedImports.length > 30 ? ["  ... additional unresolved entries omitted"] : []),
         ];
 
         const lines = requested.map(({ file, absolute }) => {

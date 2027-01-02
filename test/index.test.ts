@@ -154,3 +154,24 @@ it.effect("find_edges reports unresolved calls and analysis scope", () => Effect
   expect(output).toContain("absent.ts: could not read");
   yield* Effect.promise(() => handlers.session_shutdown());
 }).pipe(Effect.provide(NodeServices.layer)));
+
+
+it.effect("find_edges signals when unresolved detail lists are truncated", () => Effect.gen(function*() {
+  const handlers: Record<string, any> = {};
+  const tools: Record<string, any> = {};
+  extension({
+    on: (name: string, handler: any) => (handlers[name] = handler),
+    registerTool: (tool: any) => (tools[tool.name] = tool),
+    registerCommand: () => undefined,
+  } as any);
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectoryScoped();
+  const calls = Array.from({ length: 31 }, (_, index) => `mystery${index}();`).join(" ");
+  yield* fs.writeFileString(`${cwd}/app.ts`, `export const run = () => { ${calls} };`);
+  const result: any = yield* Effect.promise(() =>
+    tools.find_edges.execute("truncated-1", { paths: ["app.ts"] }, undefined, undefined, { cwd }),
+  );
+  expect(result.content[0].text).toContain("Unresolved calls: 31");
+  expect(result.content[0].text).toContain("... additional unresolved entries omitted");
+  yield* Effect.promise(() => handlers.session_shutdown());
+}).pipe(Effect.provide(NodeServices.layer)));
